@@ -266,6 +266,13 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
 
 void HomeActivity::onEnter() {
   Activity::onEnter();
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  mushafPresent = Storage.exists(MUSHAF_PATH);
+  if (mushafPresent) {
+    loadRecentBooks(4);
+    requestUpdate();
+    return;
+  }
 
   hasOpdsServers = OPDS_STORE.hasServers();
   // Plugin System is the global opt-in. Once enabled, expose the Plugins entry
@@ -349,6 +356,10 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
+  if (mushafPresent) {
+    loopMushafHome();
+    return;
+  }
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -506,6 +517,10 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+  if (mushafPresent) {
+    renderMushafHome();
+    return;
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();

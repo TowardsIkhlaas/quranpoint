@@ -33,14 +33,14 @@ uint16_t enabled() {
   // Drop bits naming no layout: the mask comes from a hand-editable file and
   // survives downgrades, so it can carry bits this build does not have. Left
   // in, such a mask would read as "configured" while enabling nothing.
-  const uint16_t configured = static_cast<uint16_t>(SETTINGS.keyboardLayouts & ALL_BITS);
+  const uint16_t configured = static_cast<uint16_t>(SETTINGS.keyboardLayouts & ALL_BITS & OFFERED_BITS);
   if (configured != 0) {
     if (configured & LATIN_BITS) return configured;
     return static_cast<uint16_t>(configured | layoutBit(freeink::ui::KeyboardLayoutId::QwertyEn));
   }
   // Unconfigured: the UI language's layout plus English. An English UI collapses
   // to one layout and the language key disappears -- there is nowhere to go.
-  return static_cast<uint16_t>(layoutBit(forLanguage(I18N.getLanguage())) |
+  return static_cast<uint16_t>((layoutBit(forLanguage(I18N.getLanguage())) & OFFERED_BITS) |
                                layoutBit(freeink::ui::KeyboardLayoutId::QwertyEn));
 }
 

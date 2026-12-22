@@ -53,6 +53,7 @@ class GfxRenderer {
   mutable bool absoluteGrayPlanes = false;
   bool ditherImagesInBw = false;
   Orientation orientation;
+  int landscapeReserve = 0;
   bool fadingFix;
   uint8_t* frameBuffer = nullptr;
   uint32_t frameBufferLoans = 0;
@@ -232,6 +233,12 @@ class GfxRenderer {
 
   // Orientation control (affects logical width/height and coordinate transforms)
   void setOrientation(const Orientation o) { orientation = o; }
+  void setLandscapeReserve(const int reserve) { landscapeReserve = reserve; }
+  int getLandscapeReserve() const { return landscapeReserve; }
+  int rotationWidth() const {
+    const bool landscape = orientation == LandscapeClockwise || orientation == LandscapeCounterClockwise;
+    return landscape ? panelWidth - landscapeReserve : panelWidth;
+  }
   Orientation getOrientation() const { return orientation; }
 
   // Fading fix control

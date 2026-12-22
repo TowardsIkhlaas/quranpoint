@@ -44,6 +44,7 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   }
   powerSleepFrame = false;
   powerSingleClickFrame = false;
+  powerUnassignedFrame = false;
   const bool classifyPower =
       CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
   if (classifyPower && !gpio.isPressed(HalGPIO::BTN_DOWN) && !powerButtonInput.suppressesHold() &&
@@ -55,6 +56,7 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
       const auto action = click == PowerButtonClickInput::Click::Double ? SETTINGS.doublePwrBtn : SETTINGS.shortPwrBtn;
       switch (action) {
         case CrossPointSettings::IGNORE:
+          powerUnassignedFrame = true;
           break;
         case CrossPointSettings::SLEEP:
           powerSleepFrame = true;
@@ -86,10 +88,17 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
         case CrossPointSettings::PWR_FRONTLIGHT:
           homeAction = HomeButtonAction::ToggleFrontlight;
           break;
+        case CrossPointSettings::PWR_ROTATE:
+          homeAction = HomeButtonAction::Rotate;
+          break;
       }
     }
   } else {
     powerButtonClickInput.reset();
+  }
+  if (!classifyPower && SETTINGS.shortPwrBtn == CrossPointSettings::IGNORE && wasReleased(Button::Power) &&
+      wasShortPowerReleased()) {
+    powerUnassignedFrame = true;
   }
   // Touch boards without a home key: a short power click can carry a reader
   // shortcut (see SHORT_PWRBTN).
@@ -131,8 +140,7 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
 
 bool MappedInputManager::isNavDirectionSwapped() const {
   const auto orientation = renderer.getOrientation();
-  return (gpio.hasTouch() || SETTINGS.frontButtonFollowOrientation) &&
-         (orientation == GfxRenderer::PortraitInverted || orientation == GfxRenderer::LandscapeCounterClockwise);
+  return orientation == GfxRenderer::PortraitInverted || orientation == GfxRenderer::LandscapeCounterClockwise;
 }
 
 bool MappedInputManager::areSidePageButtonsSwapped() const {
@@ -142,8 +150,9 @@ bool MappedInputManager::areSidePageButtonsSwapped() const {
     case GfxRenderer::PortraitInverted:
       return true;
     case GfxRenderer::LandscapeClockwise:
+      return false;
     case GfxRenderer::LandscapeCounterClockwise:
-      return SETTINGS.sideButtonFollowOrientation;
+      return true;
   }
   return false;
 }
@@ -175,8 +184,7 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
       return button;
   }
 
-  const uint8_t orientation =
-      SETTINGS.frontButtonFollowOrientation ? static_cast<uint8_t>(renderer.getOrientation()) : 0;
+  const uint8_t orientation = static_cast<uint8_t>(renderer.getOrientation());
   return directions[orientation][direction];
 }
 

@@ -6,6 +6,7 @@ class OtaUpdater {
   bool updateAvailable = false;
   std::string latestVersion;
   std::string otaUrl;
+  char assetName[48] = {};
   size_t otaSize = 0;
   size_t processedSize = 0;
   size_t totalSize = 0;
@@ -22,6 +23,7 @@ class OtaUpdater {
     INTERNAL_UPDATE_ERROR,
     OOM_ERROR,
     WRONG_DEVICE_ERROR,
+    SIGNATURE_ERROR,
   };
 
   size_t getProcessedSize() const { return processedSize; }

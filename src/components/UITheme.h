@@ -21,6 +21,7 @@ class UITheme {
   static UITheme& getInstance() { return instance; }
 
   const ThemeMetrics& getMetrics() const;
+  static inline bool sideHints = false;
   const BaseTheme& getTheme() const { return currentTheme ? *currentTheme : fallbackTheme; }
   // The drawable content area: full screen minus the board's viewable insets
   // (bezel / rounded-corner clearance from BoardConfig::ACTIVE.viewableInsets,

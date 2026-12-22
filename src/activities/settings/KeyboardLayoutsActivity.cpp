@@ -15,8 +15,8 @@ void KeyboardLayoutsActivity::onEnter() {
   workingMask = keyboard_layouts::enabled();
   edited = false;
 
-  for (int i = 0; i < keyboard_layouts::COUNT; ++i) {
-    rowItems[i].label = I18N.getLanguageName(keyboard_layouts::ALL[i].language);
+  for (int i = 0; i < keyboard_layouts::OFFERED_COUNT; ++i) {
+    rowItems[i].label = I18N.getLanguageName(keyboard_layouts::ALL[keyboard_layouts::OFFERED[i]].language);
     rowItems[i].actionValue = static_cast<int16_t>(i);
   }
 }
@@ -32,7 +32,7 @@ void KeyboardLayoutsActivity::onExit() {
 const char* KeyboardLayoutsActivity::headerTitle() const { return tr(STR_KEYBOARD_LAYOUTS); }
 
 bool KeyboardLayoutsActivity::isLocked(const uint8_t i) const {
-  const uint16_t bit = keyboard_layouts::bitAt(i);
+  const uint16_t bit = keyboard_layouts::bitAt(keyboard_layouts::OFFERED[i]);
   if (!(workingMask & bit)) return false;
   const uint16_t without = static_cast<uint16_t>(workingMask & ~bit);
   return (without & keyboard_layouts::LATIN_BITS) == 0;
@@ -49,7 +49,7 @@ void KeyboardLayoutsActivity::activateIndex(const int index) {
     return;
   }
 
-  const uint16_t bit = keyboard_layouts::bitAt(static_cast<uint8_t>(index));
+  const uint16_t bit = keyboard_layouts::bitAt(keyboard_layouts::OFFERED[index]);
   workingMask = static_cast<uint16_t>(workingMask ^ bit);
   edited = true;
   requestUpdate();
@@ -61,9 +61,9 @@ void KeyboardLayoutsActivity::buildScreen(UiScreen& screen) {
                                                 static_cast<int16_t>(metrics.buttonHintsHeight), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
-  for (int i = 0; i < keyboard_layouts::COUNT; ++i) {
+  for (int i = 0; i < keyboard_layouts::OFFERED_COUNT; ++i) {
     const uint8_t row = static_cast<uint8_t>(i);
-    GUI.setCheckboxRow(rowItems[i], (workingMask & keyboard_layouts::bitAt(row)) != 0);
+    GUI.setCheckboxRow(rowItems[i], (workingMask & keyboard_layouts::bitAt(keyboard_layouts::OFFERED[row])) != 0);
     if (isLocked(row)) {
       rowItems[i].toggle = false;
       rowItems[i].value = tr(STR_DEFAULT_VALUE);
@@ -72,7 +72,7 @@ void KeyboardLayoutsActivity::buildScreen(UiScreen& screen) {
 
   fui::ListProps props;
   props.items = rowItems;
-  props.count = keyboard_layouts::COUNT;
+  props.count = keyboard_layouts::OFFERED_COUNT;
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   syncListViewport(screen, props);

@@ -16,7 +16,7 @@ class KeyboardLayoutsActivity final : public UiListActivity {
   void onExit() override;
 
  private:
-  int listCount() const override { return keyboard_layouts::COUNT; }
+  int listCount() const override { return keyboard_layouts::OFFERED_COUNT; }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   const char* headerTitle() const override;

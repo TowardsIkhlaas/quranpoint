@@ -17,7 +17,7 @@ namespace {
 constexpr int16_t ICON_SIZE = 32;
 // Row icons, indexed by SettingsSection.
 constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_SECTION_COUNT] = {
-    &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_pointer_32, &icon_library_32, &icon_wifi_32,
+    &icon_book_open_32, &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_pointer_32, &icon_library_32, &icon_wifi_32,
 };
 }  // namespace
 
@@ -54,6 +54,10 @@ void SettingsListActivity::rebuildRows() {
     item.icon = fui::bitmapFromIcon(*SECTION_ICONS[i]);
     item.actionValue = static_cast<int16_t>(i);
   }
+  auto& transfer = rowItems_[SETTINGS_SECTION_COUNT];
+  transfer.label = tr(STR_FILE_TRANSFER);
+  transfer.icon = fui::bitmapFromIcon(icon_upload_32);
+  transfer.actionValue = static_cast<int16_t>(SETTINGS_SECTION_COUNT);
 }
 
 void SettingsListActivity::buildScreen(UiScreen& screen) {
@@ -82,6 +86,10 @@ void SettingsListActivity::activateIndex(const int index) {
   // The section screen replaces this one; a lingering flash would gray an
   // unrelated element on return.
   app.clearTapFlash();
+  if (index == static_cast<int>(SETTINGS_SECTION_COUNT)) {
+    activityManager.goToFileTransfer();
+    return;
+  }
   openSection(static_cast<SettingsSection>(index));
 }
 

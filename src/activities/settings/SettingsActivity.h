@@ -19,6 +19,7 @@ enum class SettingAction {
   RemapFrontButtons,
   CustomiseStatusBar,
   ClockSettings,
+  City,
   KOReaderSync,
   OPDSBrowser,
   Network,
@@ -198,6 +199,7 @@ enum class ControlsGroup : uint8_t { Root, Power, Front, Side, Touch };
 class SettingsActivity final : public UiListActivity {
   const SettingsSection section;
   const ControlsGroup controlsGroup;
+  const bool homeOnBack;
   std::vector<SettingInfo> settings;
 
   bool preserveQuickResumeTimeoutOn = false;
@@ -226,10 +228,11 @@ class SettingsActivity final : public UiListActivity {
   bool handleCustomInput() override;
   const char* headerTitle() const override;
   void drawFooter() override;
+  void onBackButton() override;
 
  public:
   SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section,
-                   ControlsGroup controlsGroup = ControlsGroup::Root);
+                   ControlsGroup controlsGroup = ControlsGroup::Root, bool homeOnBack = false);
   void onEnter() override;
   void render(RenderLock&& lock) override;
 };

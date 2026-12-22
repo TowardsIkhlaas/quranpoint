@@ -127,6 +127,8 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 
 EpdFont smallFont(&ubuntu_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
+EpdFont tinyFont(&ubuntu_7_regular);
+EpdFontFamily tinyFontFamily(7, &tinyFont);
 
 EpdFont ui10RegularFont(&ubuntu_10_regular);
 EpdFont ui10BoldFont(&ubuntu_10_bold);
@@ -690,6 +692,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  renderer.insertFont(TINY_FONT_ID, tinyFontFamily);
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 
@@ -1302,6 +1305,23 @@ void loop() {
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
     toggleFrontlight();
   }
+  if (mappedInputManager.powerUnassignedClick() && activityManager.isHomeOrReaderOnTop()) {
+    activityManager.goToPowerButtonSettings();
+  }
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::Rotate ||
+      (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PWR_ROTATE &&
+       mappedInputManager.wasPowerSingleClick())) {
+    const bool landscape = SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ||
+                           SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW;
+    if (landscape) {
+      SETTINGS.lastLandscape = SETTINGS.orientation;
+      SETTINGS.orientation = CrossPointSettings::PORTRAIT;
+    } else {
+      SETTINGS.orientation = SETTINGS.lastLandscape;
+    }
+    SETTINGS.saveToFile();
+    activityManager.requestUpdate();
+  }
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::Refresh ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FORCE_REFRESH &&
        mappedInputManager.wasPowerSingleClick())) {
@@ -1363,8 +1383,9 @@ void loop() {
       // InputManager commits a press only when two consecutive polls agree, so a
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
       const unsigned long idleStart = millis();
+      const bool nap = gpio.deviceIsX3() && !gpio.isUsbConnected() && activityManager.allowIdleNap();
       while (millis() - idleStart < 50) {
-        delay(10);
+        if (!nap || !powerManager.nap(10)) delay(10);
         if (gpio.rawInputActive() || gpio.consumeTouchEdge()) break;
       }
     } else {

@@ -87,6 +87,12 @@ python fontconvert.py ubuntu_8_regular 8 \
   --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" \
   --glyph-x-nudge 0x31,16 --force-autohint > ../builtinFonts/ubuntu_8_regular.h
 
+pyftsubset ../builtinFonts/source/Ubuntu/UbuntuSans-SemiBold.ttf --unicodes=U+0020-007E --layout-features='*' \
+  --output-file=UbuntuSans-SemiBold-latin.ttf
+python fontconvert.py ubuntu_7_regular 7 UbuntuSans-SemiBold-latin.ttf \
+  --glyph-x-nudge 0x31,16 --force-autohint > ../builtinFonts/ubuntu_7_regular.h
+rm UbuntuSans-SemiBold-latin.ttf
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

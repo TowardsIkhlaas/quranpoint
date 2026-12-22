@@ -16,7 +16,6 @@ LIBRARY_NOTICES = {
     "Arduino-wolfSSL": ("LICENSING", "COPYING"),
     "ArduinoJson": ("LICENSE.txt",),
     "JPEGDEC": ("LICENSE",),
-    "NimBLE-Arduino": ("LICENSE", "NOTICE"),
     "PNGdec": ("LICENSE",),
     "QRCode": ("LICENSE.txt",),
     "SdFat": ("LICENSE.md",),

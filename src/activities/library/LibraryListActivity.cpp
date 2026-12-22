@@ -792,6 +792,13 @@ bool LibraryListActivity::handleButtons() {
     return true;
   }
 
+  if (tabsFocused() && !degraded && !groupsCollapsed && query.empty() &&
+      mappedInput.wasReleased(mappedInput.isNavDirectionSwapped() ? MappedInputManager::Button::Right
+                                                                  : MappedInputManager::Button::Left)) {
+    activityManager.goToFileBrowser();
+    return true;
+  }
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (tabsFocused()) {
       stepTab(1);
@@ -817,10 +824,6 @@ void LibraryListActivity::navigateButtons() {
     if ((!navigationStartedOnTabs || degraded) && count > 0) {
       moveRingTo(ringPos() <= 1 ? count : ringPos() - 1);
     }
-  });
-  // Search is an activation: defer it so holding Previous can still step tabs.
-  buttonNavigator.onPreviousRelease([this] {
-    if (navigationStartedOnTabs && tabsFocused() && !degraded) openSearch();
   });
   // A held button steps tabs while the strip has focus (the base behaviour
   // Settings keeps) and page-jumps once the selection is down in the rows,
@@ -982,8 +985,6 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
   if (!degraded) {
     // Keep both touch actions together on the right; button boards reach
     // rebuild through the row options menu.
-    header.trailingIcon = fui::bitmapFromIcon(icon_search_32);
-    header.trailingAction = ACTION_SEARCH;
     if (mappedInput.hasTouch()) {
       header.trailingAdjacentIcon = fui::bitmapFromIcon(icon_refresh_cw_32);
       header.trailingAdjacentAction = ACTION_REBUILD;
@@ -1095,6 +1096,6 @@ void LibraryListActivity::drawFooter() {
   const char* confirmLabel = groupsCollapsed ? tr(STR_SELECT) : tr(STR_OPEN);
   const bool canSearch = tabsFocused() && !degraded;
   const auto labels = mappedInput.mapLabels(backLabel, tabsFocused() ? tr(STR_TOGGLE) : confirmLabel,
-                                            canSearch ? tr(STR_SEARCH) : tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+                                            canSearch && backGoesHome ? tr(STR_FILES) : canSearch ? "" : tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

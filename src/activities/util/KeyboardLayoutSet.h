@@ -32,6 +32,9 @@ static_assert(COUNT <= 16, "keyboard layout mask is uint16_t");
 inline constexpr uint16_t bitAt(const uint8_t i) { return static_cast<uint16_t>(1u << i); }
 // Symbol layers have no Latin letters, so credentials and URLs require at
 // least one of these layouts to remain enabled.
+inline constexpr uint8_t OFFERED[] = {0, 9};
+inline constexpr uint8_t OFFERED_COUNT = sizeof(OFFERED) / sizeof(OFFERED[0]);
+inline constexpr uint16_t OFFERED_BITS = bitAt(0) | bitAt(9);
 inline constexpr uint16_t LATIN_BITS = bitAt(0) | bitAt(1) | bitAt(2) | bitAt(3);
 
 uint16_t enabled();

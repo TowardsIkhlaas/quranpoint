@@ -10,6 +10,8 @@
 
 struct Rect;
 
+inline constexpr char MUSHAF_PATH[] = "/Mushaf.xtc";
+
 class HomeActivity final : public Activity {
   std::unique_ptr<CoverGridHomeUi> coverGridUi;
   ButtonNavigator buttonNavigator;
@@ -72,6 +74,11 @@ class HomeActivity final : public Activity {
     if (idx == i) return HomeMenuItem::SETTINGS_MENU;
     return HomeMenuItem::NONE;
   }
+  bool mushafPresent = false;
+  int homeRow = -1;
+  int homeRows(int8_t kinds[6]) const;
+  void loopMushafHome();
+  void renderMushafHome();
   void onRecentBookSelected(const std::string& path);
   void onFileBrowserOpen();
   void onLibraryOpen();
@@ -97,6 +104,7 @@ class HomeActivity final : public Activity {
       : Activity("Home", renderer, mappedInput),
         initialMenuItem(initialMenuItemValue),
         cleanInitialRefresh(cleanInitialRefresh) {}
+  bool ownsOrientation() const override { return true; }
   void onEnter() override;
   void onExit() override;
   void loop() override;

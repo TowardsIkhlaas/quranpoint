@@ -33,6 +33,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_TRANSPARENT = 8,
     SLEEP_SCREEN_MODE_COUNT
   };
+  enum SLEEP_DESIGN { ORNAMENTAL_TIMES = 0, ORNAMENTAL = 1, MINIMAL_TIMES = 2, MINIMAL = 3, SLEEP_DESIGN_COUNT };
   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };
   enum SLEEP_SCREEN_COVER_FILTER {
     NO_FILTER = 0,
@@ -179,6 +180,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     PWR_SYNC = 8,
     PWR_READER_MENU = 9,
     PWR_FRONTLIGHT = 10,
+    PWR_ROTATE = 11,
     SHORT_PWRBTN_COUNT
   };
 
@@ -256,7 +258,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   };
 
   // Sleep screen settings
-  uint8_t sleepScreen = DARK;
+  uint8_t sleepScreen = LIGHT;
+  uint8_t sleepDesign = ORNAMENTAL_TIMES;
+  uint8_t askMarkerOnExit = 1;
   // Night mode: inverted output polarity, applied to every activity per
   // render by ActivityManager. The sleep screen opts out itself.
   uint8_t screenInverted = 0;
@@ -279,14 +283,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // timezones::activeIndex() when clockTimezone is unset.
   uint8_t clockUtcOffsetQ = 48;
   // Clock display format: 0 = 24-hour, 1 = 12-hour
-  uint8_t clockFormat = 0;
+  uint8_t clockFormat = 1;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;
   // CLOCK_DST_MODE: follow the zone's DST rule, or force it on/off.
   uint8_t clockDst = CLOCK_DST_AUTO;
   // Show the clock opposite the battery in every header band that draws one.
-  uint8_t clockShowInHeader = 0;
+  uint8_t clockShowInHeader = 1;
   // Set once an NTP sync succeeds. Used to skip re-syncing on every WiFi connect.
   // Resetting to 0 (e.g. via the web UI) forces a re-sync on next WiFi connect.
   uint8_t clockHasBeenSynced = 0;
@@ -312,6 +316,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // EPUB reading orientation settings
   // 0 = portrait (default), 1 = landscape clockwise, 2 = inverted, 3 = landscape counter-clockwise
   uint8_t orientation = PORTRAIT;
+  uint8_t lastLandscape = LANDSCAPE_CCW;
   // Button layouts (front layout retained for migration only)
   uint8_t frontButtonLayout = BACK_CONFIRM_LEFT_RIGHT;
   uint8_t sideButtonLayout = PREV_NEXT;
@@ -467,7 +472,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Frontlight toggle where it shipped enabled; off elsewhere, so a single
   // click has no double-click wait unless the user picks an action.
   static uint8_t defaultDoublePwrBtn() {
-    return (BoardConfig::isX4Pro() || BoardConfig::isEegoA4()) ? PWR_FRONTLIGHT : IGNORE;
+    return (BoardConfig::isX4Pro() || BoardConfig::isEegoA4()) ? PWR_FRONTLIGHT : PWR_ROTATE;
   }
   uint16_t getPowerButtonDuration() const {
     if (shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP) return 10;

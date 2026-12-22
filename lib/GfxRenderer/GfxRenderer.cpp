@@ -472,13 +472,13 @@ struct AlignedMemRect {
 // clamps to panel bounds. Precondition: panel dims are multiples of 8 (true
 // for the 800x480 panel), so clamping cannot re-break alignment.
 static AlignedMemRect screenRectToAlignedMemRect(GfxRenderer::Orientation orientation, int sx, int sy, int sw, int sh,
-                                                 uint16_t panelWidth, uint16_t panelHeight) {
+                                                 uint16_t panelWidth, uint16_t panelHeight, int rotationWidth) {
   AlignedMemRect out;
   if (sw <= 0 || sh <= 0) return out;
 
   int x0, y0, x1, y1;
-  rotateCoordinates(orientation, sx, sy, &x0, &y0, panelWidth, panelHeight);
-  rotateCoordinates(orientation, sx + sw - 1, sy + sh - 1, &x1, &y1, panelWidth, panelHeight);
+  rotateCoordinates(orientation, sx, sy, &x0, &y0, rotationWidth, panelHeight);
+  rotateCoordinates(orientation, sx + sw - 1, sy + sh - 1, &x1, &y1, rotationWidth, panelHeight);
 
   const int memXLo = std::min(x0, x1);
   const int memYLo = std::min(y0, y1);
@@ -651,12 +651,12 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
   // rotating its neighbours along each logical axis. Together these encode
   // the text rotation and the panel orientation as one orthogonal transform.
   glyphBitmap::Frame& physical = target.frame;
-  rotateCoordinates(orientation, frame.x, frame.y, &physical.x, &physical.y, panelWidth, panelHeight);
+  rotateCoordinates(orientation, frame.x, frame.y, &physical.x, &physical.y, rotationWidth(), panelHeight);
   int nextX, nextY;
-  rotateCoordinates(orientation, frame.x + frame.dxX, frame.y + frame.dxY, &nextX, &nextY, panelWidth, panelHeight);
+  rotateCoordinates(orientation, frame.x + frame.dxX, frame.y + frame.dxY, &nextX, &nextY, rotationWidth(), panelHeight);
   physical.dxX = nextX - physical.x;
   physical.dxY = nextY - physical.y;
-  rotateCoordinates(orientation, frame.x + frame.dyX, frame.y + frame.dyY, &nextX, &nextY, panelWidth, panelHeight);
+  rotateCoordinates(orientation, frame.x + frame.dyX, frame.y + frame.dyY, &nextX, &nextY, rotationWidth(), panelHeight);
   physical.dyX = nextX - physical.x;
   physical.dyY = nextY - physical.y;
 
@@ -680,7 +680,7 @@ void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {
   int phyY = 0;
 
   // Note: this call should be inlined for better performance
-  rotateCoordinates(orientation, x, y, &phyX, &phyY, panelWidth, panelHeight);
+  rotateCoordinates(orientation, x, y, &phyX, &phyY, rotationWidth(), panelHeight);
 
   // Bounds checking against runtime panel dimensions
   if (phyX < 0 || phyX >= panelWidth || phyY < 0 || phyY >= panelHeight) {
@@ -1233,8 +1233,8 @@ void GfxRenderer::fillRectImpl(const int x, const int y, const int width, const 
   // The bounding rect in physical space is the rect we need to fill — rotation
   // is rigid (no shear/stretch) so the bbox of the two corners IS the rect.
   int paX, paY, pbX, pbY;
-  rotateCoordinates(orientation, lx0, ly0, &paX, &paY, panelWidth, panelHeight);
-  rotateCoordinates(orientation, lx1 - 1, ly1 - 1, &pbX, &pbY, panelWidth, panelHeight);
+  rotateCoordinates(orientation, lx0, ly0, &paX, &paY, rotationWidth(), panelHeight);
+  rotateCoordinates(orientation, lx1 - 1, ly1 - 1, &pbX, &pbY, rotationWidth(), panelHeight);
 
   const int phyX0 = std::min(paX, pbX);
   const int phyX1 = std::max(paX, pbX);  // inclusive
@@ -1332,7 +1332,7 @@ void GfxRenderer::fillRectImpl(const int x, const int y, const int width, const 
           lyBase = panelWidth - 1 - byteStart * 8;
           break;
         case LandscapeClockwise:
-          lxBase = panelWidth - 1 - byteStart * 8;
+          lxBase = rotationWidth() - 1 - byteStart * 8;
           lyBase = panelHeight - 1 - samplePy;
           break;
         case LandscapeCounterClockwise:
@@ -1544,7 +1544,7 @@ void GfxRenderer::fillRoundedRect(const int x, const int y, const int width, con
 void GfxRenderer::drawImage(const uint8_t bitmap[], const int x, const int y, const int width, const int height) const {
   int rotatedX = 0;
   int rotatedY = 0;
-  rotateCoordinates(orientation, x, y, &rotatedX, &rotatedY, panelWidth, panelHeight);
+  rotateCoordinates(orientation, x, y, &rotatedX, &rotatedY, rotationWidth(), panelHeight);
   // Rotate origin corner
   // The bitmap is unrotated, so use its physical blit dimensions.
   switch (orientation) {
@@ -1593,7 +1593,7 @@ imagePacked::Writer makeImagePackedWriter(const GfxRenderer& renderer, int width
                              renderer.getWriteOriginY(), renderer.getWriteRows(),    {}};
   auto& frame = target.frame;
   const auto orientation = renderer.getOrientation();
-  const int w = renderer.getDisplayWidth(), h = renderer.getDisplayHeight();
+  const int w = renderer.rotationWidth(), h = renderer.getDisplayHeight();
   rotateCoordinates(orientation, imageX, 0, &frame.x, &frame.y, w, h);
   int px, py;
   rotateCoordinates(orientation, imageX + 1, 0, &px, &py, w, h);
@@ -1856,8 +1856,8 @@ void GfxRenderer::preserveImagePolarity(const int x, const int y, const int widt
   if (lx0 >= lx1 || ly0 >= ly1) return;
 
   int ax, ay, bx, by;
-  rotateCoordinates(orientation, lx0, ly0, &ax, &ay, panelWidth, panelHeight);
-  rotateCoordinates(orientation, lx1 - 1, ly1 - 1, &bx, &by, panelWidth, panelHeight);
+  rotateCoordinates(orientation, lx0, ly0, &ax, &ay, rotationWidth(), panelHeight);
+  rotateCoordinates(orientation, lx1 - 1, ly1 - 1, &bx, &by, rotationWidth(), panelHeight);
 
   int left = std::max(0, std::min(ax, bx));
   int right = std::min(static_cast<int>(panelWidth) - 1, std::max(ax, bx));
@@ -1994,8 +1994,8 @@ bool GfxRenderer::glyphIntersectsStrip(int x0, int y0, int x1, int y1) const {
   // orientations the physical bbox stays axis-aligned, so min/max of the two
   // rotated corners' Y bounds the glyph's physical y-extent.
   int ax, ay, bx, by;
-  rotateCoordinates(orientation, x0, y0, &ax, &ay, panelWidth, panelHeight);
-  rotateCoordinates(orientation, x1, y1, &bx, &by, panelWidth, panelHeight);
+  rotateCoordinates(orientation, x0, y0, &ax, &ay, rotationWidth(), panelHeight);
+  rotateCoordinates(orientation, x1, y1, &bx, &by, rotationWidth(), panelHeight);
   const int minY = ay < by ? ay : by;
   const int maxY = ay > by ? ay : by;
   return !(maxY < _stripY0 || minY >= _stripY0 + _stripRows);
@@ -2025,7 +2025,7 @@ void GfxRenderer::displayWindow(int x, int y, int width, int height) const {
     displayBuffer();
     return;
   }
-  const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight);
+  const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight, rotationWidth());
   if (mem.valid) display.displayWindow(mem.x, mem.y, mem.w, mem.h, fadingFix);
 }
 
@@ -2053,7 +2053,7 @@ HalDisplay::GrayscaleCapabilities GfxRenderer::grayscaleCapabilities(HalDisplay:
 size_t GfxRenderer::readFramebufferRegion(int x, int y, int w, int h, uint8_t* dst, size_t dstCapacity) const {
   if (dst == nullptr || w <= 0 || h <= 0) return 0;
 
-  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight);
+  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight, rotationWidth());
   if (!mem.valid) return 0;
 
   const size_t rowBytes = mem.w / 8;  // exact: mem.w is a multiple of 8
@@ -2071,7 +2071,7 @@ size_t GfxRenderer::readFramebufferRegion(int x, int y, int w, int h, uint8_t* d
 void GfxRenderer::writeFramebufferRegion(int x, int y, int w, int h, const uint8_t* src) {
   if (src == nullptr || w <= 0 || h <= 0) return;
 
-  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight);
+  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight, rotationWidth());
   if (!mem.valid) return;
 
   const size_t rowBytes = mem.w / 8;  // exact: mem.w is a multiple of 8
@@ -2206,7 +2206,7 @@ int GfxRenderer::getScreenWidth() const {
     case LandscapeClockwise:
     case LandscapeCounterClockwise:
       // 800px wide in landscape logical coordinates
-      return panelWidth;
+      return panelWidth - landscapeReserve;
   }
   return panelHeight;
 }
@@ -2243,7 +2243,7 @@ void GfxRenderer::tapToLogical(float nx, float ny, int& outX, int& outY) const {
       outY = panelWidth - 1 - phyX;
       break;
     case LandscapeClockwise:
-      outX = panelWidth - 1 - phyX;
+      outX = rotationWidth() - 1 - phyX;
       outY = panelHeight - 1 - phyY;
       break;
     case LandscapeCounterClockwise:
@@ -2258,8 +2258,8 @@ void GfxRenderer::tapToLogical(float nx, float ny, int& outX, int& outY) const {
 // box of its four corners on the physical panel. Output coords are inclusive
 // and clamped. Returns false if the rect ends up fully off-panel.
 static bool logicalRectToPhysicalBounds(GfxRenderer::Orientation orientation, int lx, int ly, int lw, int lh,
-                                        uint16_t panelWidth, uint16_t panelHeight, int* outX0, int* outY0, int* outX1,
-                                        int* outY1) {
+                                        uint16_t panelWidth, uint16_t panelHeight, int rotationWidth, int* outX0,
+                                        int* outY0, int* outX1, int* outY1) {
   if (lw <= 0 || lh <= 0) return false;
   int minX = INT32_MAX;
   int minY = INT32_MAX;
@@ -2269,7 +2269,7 @@ static bool logicalRectToPhysicalBounds(GfxRenderer::Orientation orientation, in
   for (auto& c : corners) {
     int phyX;
     int phyY;
-    rotateCoordinates(orientation, c[0], c[1], &phyX, &phyY, panelWidth, panelHeight);
+    rotateCoordinates(orientation, c[0], c[1], &phyX, &phyY, rotationWidth, panelHeight);
     if (phyX < minX) minX = phyX;
     if (phyY < minY) minY = phyY;
     if (phyX > maxX) maxX = phyX;
@@ -2289,7 +2289,7 @@ static bool logicalRectToPhysicalBounds(GfxRenderer::Orientation orientation, in
 
 size_t GfxRenderer::getRegionByteSize(int lx, int ly, int lw, int lh) const {
   int x0, y0, x1, y1;
-  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, &x0, &y0, &x1, &y1)) {
+  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, rotationWidth(), &x0, &y0, &x1, &y1)) {
     return 0;
   }
   // x bounds are in pixels; widen to byte boundaries on either side so per-row
@@ -2303,7 +2303,7 @@ size_t GfxRenderer::getRegionByteSize(int lx, int ly, int lw, int lh) const {
 
 bool GfxRenderer::copyRegionToBuffer(int lx, int ly, int lw, int lh, uint8_t* buf, size_t bufSize) const {
   int x0, y0, x1, y1;
-  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, &x0, &y0, &x1, &y1)) {
+  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, rotationWidth(), &x0, &y0, &x1, &y1)) {
     return false;
   }
   const int byteX0 = x0 / 8;
@@ -2321,7 +2321,7 @@ bool GfxRenderer::copyRegionToBuffer(int lx, int ly, int lw, int lh, uint8_t* bu
 
 bool GfxRenderer::copyBufferToRegion(int lx, int ly, int lw, int lh, const uint8_t* buf, size_t bufSize) const {
   int x0, y0, x1, y1;
-  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, &x0, &y0, &x1, &y1)) {
+  if (!logicalRectToPhysicalBounds(orientation, lx, ly, lw, lh, panelWidth, panelHeight, rotationWidth(), &x0, &y0, &x1, &y1)) {
     return false;
   }
   const int byteX0 = x0 / 8;
@@ -2804,8 +2804,8 @@ bool GfxRenderer::displayRetainedGrayscaleOverlay(int x, int y, int width, int h
       width > getScreenWidth() - x || height > getScreenHeight() - y)
     return false;
   int ax, ay, bx, by;
-  rotateCoordinates(orientation, x, y, &ax, &ay, panelWidth, panelHeight);
-  rotateCoordinates(orientation, x + width - 1, y + height - 1, &bx, &by, panelWidth, panelHeight);
+  rotateCoordinates(orientation, x, y, &ax, &ay, rotationWidth(), panelHeight);
+  rotateCoordinates(orientation, x + width - 1, y + height - 1, &bx, &by, rotationWidth(), panelHeight);
   const int x0 = std::min(ax, bx), y0 = std::min(ay, by);
   return display.displayRetainedGrayscaleOverlay(x0, y0, std::abs(ax - bx) + 1, std::abs(ay - by) + 1, restore);
 }

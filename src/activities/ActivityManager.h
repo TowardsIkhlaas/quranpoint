@@ -53,6 +53,7 @@ class ActivityManager {
   // Task to render and display the activity
   TaskHandle_t renderTaskHandle = nullptr;
   static void renderTaskTrampoline(void* param);
+  void applyDeviceOrientation();
   [[noreturn]] virtual void renderTaskLoop();
 
   // Set by requestUpdateAndWait(); read and cleared by the render task after render completes.
@@ -85,10 +86,13 @@ class ActivityManager {
 
   // goTo... functions are convenient wrapper for replaceActivity()
   void goToFileTransfer();
+  void goToClockSync();
+  void goToCityPicker();
   void goToJoinNetwork();  // File Transfer straight into Join Network (post heap-defrag reboot)
   void goToUsbDrive();
   // openSection jumps straight into one group (End = the section list).
   void goToSettings(SettingsSection openSection = SettingsSection::End);
+  void goToPowerButtonSettings();
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
   void goToBrowser();
@@ -110,6 +114,7 @@ class ActivityManager {
   bool preventAutoSleep() const;
   bool requiresExclusiveStorageLoop() const;
   bool isReaderActivity() const;
+  bool isHomeOrReaderOnTop() const;
   // Bluetooth page turner (lib/BlePageTurner): the book in front, whether it has painted a page, and
   // a page or chapter turn from a remote. False when no book in front took the turn.
   bool isForegroundReader() const;
@@ -123,6 +128,7 @@ class ActivityManager {
   bool remoteShortcut(bool readerMenu);
   bool handleForcedRefresh();
   bool skipLoopDelay() const;
+  bool allowIdleNap() const;
   ScreenshotInfo getScreenshotInfo() const;
   void prepareForSleep();
 

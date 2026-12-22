@@ -9,6 +9,7 @@
 
 #include <cctype>
 #include <string_view>
+#include <utility>
 
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
@@ -75,11 +76,12 @@ struct PageTurnResult {
   bool fromTilt;
 };
 
-inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
+inline PageTurnResult detectPageTurn(const MappedInputManager& input, const bool reverseFrontButtons = false) {
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
-  const auto frontButtons = getFrontPageTurnButtons(input);
+  auto frontButtons = getFrontPageTurnButtons(input);
+  if (reverseFrontButtons) std::swap(frontButtons.previous, frontButtons.next);
   const auto pageButtonTriggered = [&](const MappedInputManager::Button button) {
     if (usePress) return input.wasPressed(button);
     return input.wasLongPressed(button, SKIP_HOLD_MS) || input.wasReleased(button);

@@ -34,6 +34,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // --- Display ---
   emit(SettingInfo::StaticEnum(StrId::STR_SLEEP_SCREEN, &CrossPointSettings::sleepScreen, SLEEP_SCREEN_VALUES,
                                "sleepScreen", StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Enum(StrId::STR_SLEEP_DESIGN, &CrossPointSettings::sleepDesign,
+                         {StrId::STR_ORNAMENTAL_TIMES, StrId::STR_ORNAMENTAL, StrId::STR_MINIMAL_TIMES,
+                          StrId::STR_MINIMAL},
+                         "sleepDesign", StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_ASK_MARKER, &CrossPointSettings::askMarkerOnExit, "askMarkerOnExit",
+                           StrId::STR_CAT_READER));
   emit(SettingInfo::Enum(StrId::STR_SLEEP_COVER_MODE, &CrossPointSettings::sleepScreenCoverMode,
                          {StrId::STR_FIT, StrId::STR_CROP}, "sleepScreenCoverMode", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_SLEEP_COVER_FILTER, &CrossPointSettings::sleepScreenCoverFilter,

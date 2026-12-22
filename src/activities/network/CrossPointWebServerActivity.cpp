@@ -517,6 +517,20 @@ void CrossPointWebServerActivity::renderServerRunning() const {
                       hostnameUrl.c_str());
     renderer.drawText(SMALL_FONT_ID, metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing, startY + 100,
                       ipUrl.c_str());
+  } else if (pageWidth > renderer.getScreenHeight()) {
+    const std::string webInfo = "http://" + connectedIP + "/";
+    const std::string hostnameUrl = std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
+    const Rect qrBounds(metrics.contentSidePadding, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
+    QrUtils::drawQrCode(renderer, qrBounds, webInfo);
+    const int textX = metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing * 3;
+    int textY = startY + (QR_CODE_HEIGHT - 4 * height10 - metrics.verticalSpacing * 2) / 2;
+    renderer.drawText(UI_10_FONT_ID, textX, textY, tr(STR_OPEN_URL_HINT), true, EpdFontFamily::BOLD);
+    textY += height10;
+    renderer.drawText(UI_10_FONT_ID, textX, textY, tr(STR_SCAN_QR_HINT), true, EpdFontFamily::BOLD);
+    textY += height10 + metrics.verticalSpacing * 2;
+    renderer.drawText(UI_10_FONT_ID, textX, textY, webInfo.c_str());
+    textY += height10 + 5;
+    renderer.drawText(SMALL_FONT_ID, textX, textY, hostnameUrl.c_str());
   } else {
     startY += metrics.verticalSpacing * 2;
 

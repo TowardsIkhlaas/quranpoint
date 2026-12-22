@@ -18,6 +18,7 @@
 #include "BleSettingsActivity.h"
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
+#include "CityPickerActivity.h"
 #include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
@@ -35,11 +36,13 @@
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/reader/MushafMarks.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "util/SalahTimes.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -52,6 +55,11 @@ SettingsSection sectionFor(const SettingInfo& setting);
 bool showOnDevice(const SettingInfo& setting) {
   if (sectionFor(setting) == SettingsSection::End || home_button::isSetting(setting.valuePtr)) return false;
   if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
+  if (setting.valuePtr == &CrossPointSettings::orientation ||
+      setting.valuePtr == &CrossPointSettings::frontButtonFollowOrientation ||
+      setting.valuePtr == &CrossPointSettings::sideButtonFollowOrientation) {
+    return false;
+  }
   // Merged into the Text Settings screen.
   if (setting.category == StrId::STR_CAT_READER && setting.inTextSettings) return false;
   return true;
@@ -65,6 +73,7 @@ SettingsSection sectionFor(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder) {
     return SettingsSection::Library;
   }
+  if (setting.valuePtr == &CrossPointSettings::askMarkerOnExit) return SettingsSection::Quran;
   if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return SettingsSection::Display;
   if (setting.category == StrId::STR_CAT_DISPLAY) return SettingsSection::Display;
   if (setting.category == StrId::STR_CAT_READER) return SettingsSection::Reader;
@@ -102,7 +111,7 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
 }
 
 // Device-only action rows added per section, beyond the shared list.
-constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
+constexpr size_t EXTRA_ROWS_PER_SECTION = 8;
 }  // namespace
 
 void SettingsActivity::rebuildSettings() {
@@ -128,6 +137,90 @@ void SettingsActivity::rebuildSettings() {
   const auto addAction = [this](SettingsSection target, StrId name, SettingAction action) {
     if (target == section) settings.push_back(SettingInfo::Action(name, action));
   };
+
+  const auto layoutSetting = [] {
+    SettingInfo s;
+    s.nameId = StrId::STR_LAYOUT;
+    s.type = SettingType::ENUM;
+    s.enumStringValues = {"Portrait", "Landscape", "Landscape inverted"};
+    s.valueGetter = []() -> uint8_t {
+      if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW) return 1;
+      return SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ? 2 : 0;
+    };
+    s.valueSetter = [](const uint8_t value) {
+      static constexpr uint8_t orientations[3] = {CrossPointSettings::PORTRAIT, CrossPointSettings::LANDSCAPE_CCW,
+                                                  CrossPointSettings::LANDSCAPE_CW};
+      if (value < 3) SETTINGS.orientation = orientations[value];
+    };
+    return s;
+  };
+  if (section == SettingsSection::Quran) {
+    static constexpr uint8_t amounts[6] = {0, 2, 5, 10, 20, 40};
+    SettingInfo khatmah;
+    khatmah.nameId = StrId::STR_KHATMAH;
+    khatmah.type = SettingType::ENUM;
+    khatmah.enumStringValues = {"Off",           "2 pages a day",  "5 pages a day",
+                                "10 pages a day", "20 pages a day", "40 pages a day"};
+    khatmah.valueGetter = []() -> uint8_t {
+      MushafState state;
+      state.load();
+      for (uint8_t i = 0; i < 6; i++) {
+        if (amounts[i] == state.khatmahDaily) return i;
+      }
+      return 0;
+    };
+    khatmah.valueSetter = [](const uint8_t value) {
+      MushafState state;
+      state.load();
+      state.setKhatmah(amounts[value < 6 ? value : 0]);
+      state.save();
+    };
+    settings.push_back(std::move(khatmah));
+
+    SettingInfo schedule;
+    schedule.nameId = StrId::STR_REVIEW_SCHEDULE;
+    schedule.type = SettingType::ENUM;
+    schedule.enumStringValues = {"Spaced", "Off"};
+    schedule.valueGetter = []() -> uint8_t {
+      MushafMarks marks;
+      marks.load();
+      return marks.scheduleOff() ? 1 : 0;
+    };
+    schedule.valueSetter = [](const uint8_t value) {
+      MushafMarks marks;
+      marks.load();
+      const uint8_t options = marks.getOptions() & static_cast<uint8_t>(~MushafMarks::SCHEDULE_OFF);
+      marks.setOptions(value ? options | MushafMarks::SCHEDULE_OFF : options);
+    };
+    settings.push_back(std::move(schedule));
+    settings.push_back(layoutSetting());
+
+    const auto salahSetting = [](const StrId name, std::vector<std::string> values, uint8_t salah::Store::* field) {
+      SettingInfo s;
+      s.nameId = name;
+      s.type = SettingType::ENUM;
+      s.enumStringValues = std::move(values);
+      s.valueGetter = [field]() -> uint8_t {
+        salah::Store store;
+        store.load();
+        return store.*field;
+      };
+      s.valueSetter = [field](const uint8_t value) {
+        salah::Store store;
+        store.load();
+        store.*field = value;
+        store.save();
+      };
+      return s;
+    };
+    settings.push_back(salahSetting(StrId::STR_SALAH_TIMES, {"Off", "On"}, &salah::Store::enabled));
+    settings.push_back(SettingInfo::Action(StrId::STR_CITY, SettingAction::City));
+    settings.push_back(salahSetting(StrId::STR_SALAH_METHOD,
+                                    {"Auto", "Muslim World League", "ISNA", "Egyptian", "Umm al-Qura", "Karachi"},
+                                    &salah::Store::method));
+    settings.push_back(salahSetting(StrId::STR_SALAH_ASR, {"Standard", "Hanafi"}, &salah::Store::hanafiAsr));
+  }
+  if (section == SettingsSection::Display) settings.push_back(layoutSetting());
 
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
@@ -217,8 +310,20 @@ void SettingsActivity::rebuildSettings() {
 }
 
 SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                   const SettingsSection section, const ControlsGroup controlsGroup)
-    : UiListActivity("Settings", renderer, mappedInput), section(section), controlsGroup(controlsGroup) {}
+                                   const SettingsSection section, const ControlsGroup controlsGroup,
+                                   const bool homeOnBack)
+    : UiListActivity("Settings", renderer, mappedInput),
+      section(section),
+      controlsGroup(controlsGroup),
+      homeOnBack(homeOnBack) {}
+
+void SettingsActivity::onBackButton() {
+  if (homeOnBack) {
+    onGoHome();
+  } else {
+    finish();
+  }
+}
 
 void SettingsActivity::onEnter() {
   UiListActivity::onEnter();
@@ -406,6 +511,11 @@ void SettingsActivity::toggleSelectedSetting() {
         break;
       case SettingAction::CustomiseStatusBar:
         startActivityForResult(std::make_unique<StatusBarSettingsActivity>(renderer, mappedInput), resultHandler);
+        break;
+      case SettingAction::City:
+        if (auto activity = makeUniqueNoThrow<CityPickerActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        }
         break;
       case SettingAction::ClockSettings:
         if (auto activity = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput)) {
@@ -653,6 +763,11 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
     const char* name = sdFontSystem.activeUiFontName();
     return name[0] == '\0' ? tr(STR_DEFAULT_VALUE) : name;
   }
+  if (setting.action == SettingAction::City) {
+    salah::Store store;
+    store.load();
+    return store.hasCity() ? store.cityName : "Not set";
+  }
   if (setting.action == SettingAction::Plugins) return SETTINGS.pluginsEnabled ? tr(STR_ENABLED) : tr(STR_DISABLED);
   if (setting.type == SettingType::ENUM && setting.valuePtr != nullptr) {
     // Guard like the valueGetter branch below: a corrupt/migrated settings
@@ -734,7 +849,7 @@ void SettingsActivity::drawFooter() {
       selected >= 0 && selected < static_cast<int>(settings.size()) &&
       (settings[selected].type == SettingType::ACTION || settings[selected].nameId == StrId::STR_TIME_TO_SLEEP);
   const auto labels =
-      mappedInput.mapLabels(tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+      mappedInput.mapLabels(homeOnBack ? tr(STR_HOME) : tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 

@@ -28,7 +28,32 @@ bool XtcReaderActivity::loadBook() {
   }
   xtc = std::move(loadedXtc);
   xtc->setupCacheDir();
+  if (words.open(bookPath)) {
+    marks.load();
+    translation.open(bookPath);
+    verses.open(bookPath);
+    state.load();
+    const uint16_t day = state.khatmahDay;
+    state.rollDay();
+    if (day != state.khatmahDay) state.save();
+  }
   loadProgress();
+  if (openSavedNext && words.available()) {
+    uiMode = UiMode::Groups;
+    savedFromHome = true;
+    uiActive.store(true, std::memory_order_release);
+  }
+  openSavedNext = false;
+  if (openMarkerNext >= 0 && openMarkerNext < MushafState::MARKERS && words.available()) {
+    const auto& marker = state.markers[openMarkerNext];
+    uint32_t page = 0;
+    if (marker.page != 0 && words.findPage(words.viewOf(currentPage), marker.chapter, marker.verse, 1, page)) {
+      currentPage = page;
+    }
+    openedMarker = openMarkerNext;
+  }
+  openMarkerNext = -1;
+  openedPage = currentPage;
   return true;
 }
 
@@ -49,6 +74,10 @@ bool XtcReaderActivity::handleFormatInput() {
     return false;
   }
 
+  if (words.available() && xtc->getBitDepth() == 1) {
+    return handleUiInput();
+  }
+
   // Enter chapter selection activity on Confirm release or touch menu gesture
   const bool touchMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || touchMenu) {
@@ -66,8 +95,11 @@ void XtcReaderActivity::renderBook() {
     return;
   }
 
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  processUiEvents();
   renderPage();
-  saveProgress();
+  if (savedPage != currentPage) saveProgress();
+  updateState();
 }
 
 XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
@@ -143,6 +175,10 @@ void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const Stat
 
 void XtcReaderActivity::renderPage() {
   const ReaderUtils::ReaderRefreshScope readerRefresh;
+  if (xtc->getBitDepth() == 1 && words.available()) {
+    renderMushafPage();
+    return;
+  }
   const uint16_t pageWidth = xtc->getPageWidth();
   const uint16_t pageHeight = xtc->getPageHeight();
   const uint8_t bitDepth = xtc->getBitDepth();
@@ -177,7 +213,6 @@ void XtcReaderActivity::renderPage() {
   renderer.clearScreen();
 
   const uint16_t maxSrcY = pageHeight;
-
   if (bitDepth == 2) {
     const size_t planeSize = static_cast<size_t>(pageWidth) * ((static_cast<size_t>(pageHeight) + 7) / 8);
     const uint8_t* plane1 = pageBuffer;
@@ -261,7 +296,6 @@ void XtcReaderActivity::renderPage() {
     return;
   } else {
     const size_t srcRowBytes = (pageWidth + 7) / 8;
-
     for (uint16_t srcY = 0; srcY < maxSrcY; srcY++) {
       const size_t srcRowStart = srcY * srcRowBytes;
 
@@ -279,12 +313,8 @@ void XtcReaderActivity::renderPage() {
 
   free(pageBuffer);
 
-  if (SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP) {
-    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Top);
-  } else {
-    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Bottom);
-  }
-
+  const bool top = SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP;
+  renderStatusBarOverlay(renderer, top ? StatusBarOverlayPosition::Top : StatusBarOverlayPosition::Bottom);
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
 
   LOG_DBG("XTR", "Rendered page %lu/%lu (%u-bit)", currentPage + 1, xtc->getPageCount(), bitDepth);
@@ -329,8 +359,9 @@ void XtcReaderActivity::onReturnFromEndOfBook() {
   }
 }
 
-void XtcReaderActivity::saveProgress() const {
+void XtcReaderActivity::saveProgress() {
   if (!xtc) return;
+  savedPage = currentPage;
   uint8_t data[4];
   data[0] = currentPage & 0xFF;
   data[1] = (currentPage >> 8) & 0xFF;

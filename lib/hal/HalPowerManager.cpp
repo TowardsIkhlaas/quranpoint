@@ -4,6 +4,7 @@
 #include <Logging.h>
 #include <PowerManager.h>
 #include <WiFi.h>
+#include <driver/gpio.h>
 #include <esp_sleep.h>
 #include <soc/soc_caps.h>
 
@@ -40,6 +41,25 @@ void HalPowerManager::begin() {
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+}
+
+bool HalPowerManager::nap(const uint32_t ms) const {
+  if (!isLowPower || currentLockMode != None || WiFi.getMode() != WIFI_MODE_NULL) return false;
+  static bool outputsHeld = false;
+  if (!outputsHeld) {
+    const auto& display = BoardConfig::ACTIVE.display;
+    const auto& sd = BoardConfig::ACTIVE.sd;
+    const int8_t pins[] = {display.sclk, display.mosi, display.cs, display.dc,         display.rst,
+                           display.powerEnable, sd.sclk, sd.mosi, sd.cs, sd.powerEnable};
+    for (const int8_t pin : pins) {
+      if (pin >= 0) gpio_sleep_sel_dis(static_cast<gpio_num_t>(pin));
+    }
+    outputsHeld = true;
+  }
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(ms) * 1000ULL);
+  esp_light_sleep_start();
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  return true;
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {

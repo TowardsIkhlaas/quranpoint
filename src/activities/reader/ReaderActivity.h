@@ -48,6 +48,7 @@ class ReaderActivity : public Activity {
   virtual int getProgressBasisPoints() const { return getProgressPercent() * 100; }
 
   virtual bool handleFormatInput() { return false; }
+  virtual bool frontButtonsReversed() const { return false; }
   virtual bool pageTurn(bool isForward) = 0;
   virtual bool skipPages(int amount) { return pageTurn(amount > 0); }
   // A Bluetooth remote asks for the reader menu (true) or a new clipping (false).
@@ -72,6 +73,7 @@ class ReaderActivity : public Activity {
   void flushReaderSession();
 
  public:
+  bool ownsOrientation() const override { return true; }
   ~ReaderActivity() override = default;
 
   static std::unique_ptr<ReaderActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,

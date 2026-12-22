@@ -10,6 +10,7 @@ class SleepActivity final : public Activity {
  public:
   explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false)
       : Activity("Sleep", renderer, mappedInput), fromTimeout(fromTimeout) {}
+  bool ownsOrientation() const override { return true; }
   void onEnter() override;
 
  private:

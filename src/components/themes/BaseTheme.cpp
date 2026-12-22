@@ -1,4 +1,5 @@
 #include "BaseTheme.h"
+#include "components/MushafIcons.h"
 
 #include <BoardConfig.h>
 #include <FreeInkUIGfxRenderer.h>
@@ -10,6 +11,7 @@
 #include <Logging.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -185,6 +187,41 @@ void BaseTheme::drawProgressBar(const GfxRenderer& renderer, Rect rect, const si
 // Centre hint labels by text height, wrapping to at most two lines.
 void BaseTheme::drawHintLabel(const GfxRenderer& renderer, const int fontId, const char* label, const int x,
                               const int boxWidth, const int boxTop, const int boxHeight) {
+  const struct {
+    const char* text;
+    uint8_t icon;
+  } icons[] = {{tr(STR_BACK), mushaficons::IconBack},     {tr(STR_CANCEL), mushaficons::IconBack},
+               {tr(STR_HOME), mushaficons::IconHome},     {tr(STR_SELECT), mushaficons::IconCheck},
+               {tr(STR_OPEN), mushaficons::IconCheck},    {tr(STR_CONFIRM), mushaficons::IconCheck},
+               {tr(STR_TOGGLE), mushaficons::IconSwap},   {tr(STR_DIR_UP), mushaficons::IconUp},
+               {tr(STR_DIR_DOWN), mushaficons::IconDown}, {tr(STR_DIR_LEFT), mushaficons::IconLeft},
+               {tr(STR_DIR_RIGHT), mushaficons::IconRight}, {tr(STR_FILES), mushaficons::IconFolder}};
+  for (const auto& entry : icons) {
+    if (strcmp(label, entry.text) == 0) {
+      const int cx = x + boxWidth / 2;
+      const int cy = boxTop + boxHeight / 2;
+      const auto live = static_cast<GfxRenderer::Orientation>(mushaficons::hintOrientation);
+      auto& target = const_cast<GfxRenderer&>(renderer);
+      const int reserve = renderer.getLandscapeReserve();
+      target.setLandscapeReserve(0);
+      if (live == GfxRenderer::Orientation::LandscapeCounterClockwise) {
+        const int width = renderer.getScreenWidth();
+        target.setOrientation(live);
+        mushaficons::drawIcon(renderer, entry.icon, cy, width - 1 - cx);
+        target.setOrientation(GfxRenderer::Orientation::Portrait);
+      } else if (live == GfxRenderer::Orientation::LandscapeClockwise) {
+        const int height = renderer.getScreenHeight();
+        target.setOrientation(live);
+        mushaficons::drawIcon(renderer, entry.icon, height - 1 - cy, cx);
+        target.setOrientation(GfxRenderer::Orientation::Portrait);
+      } else {
+        mushaficons::drawIcon(renderer, entry.icon, cx, cy);
+      }
+      target.setLandscapeReserve(reserve);
+      return;
+    }
+  }
+
   constexpr int textPadding = 4;  // keeps a wrapped label off the button's border
   const int maxTextWidth = boxWidth - (textPadding * 2);
 
@@ -220,6 +257,7 @@ void BaseTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
   }
 
   const GfxRenderer::Orientation orig_orientation = renderer.getOrientation();
+  mushaficons::hintOrientation = static_cast<uint8_t>(orig_orientation);
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
 
   const int pageHeight = renderer.getScreenHeight();

@@ -212,7 +212,8 @@ inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
                                                  {StrId::STR_SLEEP, CrossPointSettings::SLEEP},
                                                  {StrId::STR_PAGE_TURN, CrossPointSettings::PAGE_TURN},
                                                  {StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH},
-                                                 {StrId::STR_FOOTNOTES, CrossPointSettings::FOOTNOTES}};
+                                                 {StrId::STR_FOOTNOTES, CrossPointSettings::FOOTNOTES},
+                                                 {StrId::STR_ROTATE_SCREEN, CrossPointSettings::PWR_ROTATE}};
   options.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
   if (BoardConfig::hasTouch()) {
     options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});

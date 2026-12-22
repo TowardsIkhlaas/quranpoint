@@ -77,7 +77,7 @@ const ThemeMetrics& UITheme::getMetrics() const {
   // hasTouch() (inside buttonHintsHidden()) can flip once touch init completes after
   // static construction, so the cached copy is refreshed when the flag differs
   // instead of copying the struct per call.
-  const bool hintsHidden = BaseTheme::buttonHintsHidden();
+  const bool hintsHidden = BaseTheme::buttonHintsHidden() || sideHints;
   if (!metricsValid || hintsHidden != metricsForHiddenHints) {
     adjustedMetrics = *currentMetrics;
     if (hintsHidden) {

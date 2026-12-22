@@ -3,19 +3,26 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 
+#include "activities/reader/ReaderUtils.h"
 #include "fontIds.h"
-#include "images/Logo120.h"
+#include "components/HomeArt.h"
+#include "components/MushafIcons.h"
 
 void BootActivity::onEnter() {
   Activity::onEnter();
+  ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
 
-  const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_BOOTING));
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 30, CROSSPOINT_VERSION);
+  const homeart::Rect field = homeart::cover(renderer);
+  const int cx = field.x + field.w / 2;
+  const int cy = field.y + field.h / 2;
+  homeart::medallion(renderer, cx, cy);
+  mushaficons::drawRihl(renderer, cx, cy - 26);
+  renderer.drawCenteredText(UI_10_FONT_ID, cy + 44, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(SMALL_FONT_ID, cy + 69, tr(STR_BOOTING));
+  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 21, CROSSPOINT_VERSION);
   renderer.displayBuffer();
+  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
 }

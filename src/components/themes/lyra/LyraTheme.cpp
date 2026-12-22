@@ -1,4 +1,5 @@
 #include "LyraTheme.h"
+#include "components/MushafIcons.h"
 
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
@@ -113,6 +114,7 @@ void LyraTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
   }
 
   const GfxRenderer::Orientation orig_orientation = renderer.getOrientation();
+  mushaficons::hintOrientation = static_cast<uint8_t>(orig_orientation);
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
 
   const int pageHeight = renderer.getScreenHeight();

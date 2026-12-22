@@ -13,6 +13,8 @@
 
 #include "Activity.h"
 #include "CrossPointSettings.h"
+#include "activities/settings/CityPickerActivity.h"
+#include "activities/settings/ClockSyncActivity.h"
 #include "HapticFeedback.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
@@ -29,8 +31,12 @@
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
+#include "reader/ReaderUtils.h"
+#include "components/UITheme.h"
+#include "components/themes/lyra/LyraTheme.h"
 #include "reader/RemoteTurnGate.h"
 #include "settings/OpdsServerListActivity.h"
+#include "settings/SettingsActivity.h"
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
@@ -72,6 +78,16 @@ void ActivityManager::begin() {
   assert(renderTaskHandle != nullptr && "Failed to create render task");
 }
 
+void ActivityManager::applyDeviceOrientation() {
+  if (!currentActivity) return;
+  const bool landscape = SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ||
+                         SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW;
+  const bool side = landscape && !currentActivity->ownsOrientation();
+  renderer.setLandscapeReserve(side ? LyraMetrics::values.buttonHintsHeight : 0);
+  UITheme::sideHints = side;
+  if (!currentActivity->ownsOrientation()) ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
+}
+
 void ActivityManager::renderTaskTrampoline(void* param) {
   auto* self = static_cast<ActivityManager*>(param);
   self->renderTaskLoop();
@@ -88,6 +104,7 @@ void ActivityManager::renderTaskLoop() {
       // Night mode is a global output polarity applied to every activity.
       // The sleep screen forces normal polarity itself (SleepActivity).
       display.setInverted(SETTINGS.screenInverted != 0);
+      applyDeviceOrientation();
       const uint32_t renderingVisit = screenVisit;
       currentActivity->render(std::move(lock));
       paintedVisit.store(renderingVisit, std::memory_order_release);
@@ -242,6 +259,7 @@ void ActivityManager::loop() {
       currentActivity = std::move(pendingActivity);
 
       lock.unlock();  // onEnter may acquire its own lock
+      applyDeviceOrientation();
       currentActivity->onEnter();
 
       // onEnter may request another pending action, we will handle it in the next loop iteration
@@ -280,12 +298,21 @@ void ActivityManager::replaceActivity(std::unique_ptr<Activity>&& newActivity) {
   } else {
     // No current activity, safe to launch immediately
     currentActivity = std::move(newActivity);
-    currentActivity->onEnter();
+    applyDeviceOrientation();
+      currentActivity->onEnter();
   }
 }
 
 void ActivityManager::goToFileTransfer() {
   replaceActivity(std::make_unique<CrossPointWebServerActivity>(renderer, mappedInput));
+}
+
+void ActivityManager::goToClockSync() {
+  replaceActivity(std::make_unique<ClockSyncActivity>(renderer, mappedInput));
+}
+
+void ActivityManager::goToCityPicker() {
+  replaceActivity(std::make_unique<CityPickerActivity>(renderer, mappedInput, true));
 }
 
 void ActivityManager::goToJoinNetwork() {
@@ -309,6 +336,11 @@ void ActivityManager::goToUsbDrive() {
 
 void ActivityManager::goToSettings(const SettingsSection openSection) {
   replaceActivity(std::make_unique<SettingsListActivity>(renderer, mappedInput, openSection));
+}
+
+void ActivityManager::goToPowerButtonSettings() {
+  replaceActivity(std::make_unique<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls,
+                                                     ControlsGroup::Power, true));
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {
@@ -423,6 +455,10 @@ bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();
 }
 
+bool ActivityManager::isHomeOrReaderOnTop() const {
+  return currentActivity && (currentActivity->isReaderActivity() || currentActivity->isHomeActivity());
+}
+
 bool ActivityManager::isReaderActivity() const {
   return std::any_of(stackActivities.begin(), stackActivities.end(),
                      [](const auto& activity) { return activity->isReaderActivity(); }) ||
@@ -475,6 +511,8 @@ bool ActivityManager::remoteTurn(const bool forward, const bool chapter) {
 bool ActivityManager::handleForcedRefresh() { return currentActivity && currentActivity->handleForcedRefresh(); }
 
 bool ActivityManager::skipLoopDelay() const { return currentActivity && currentActivity->skipLoopDelay(); }
+
+bool ActivityManager::allowIdleNap() const { return currentActivity && currentActivity->allowIdleNap(); }
 
 ScreenshotInfo ActivityManager::getScreenshotInfo() const {
   if (currentActivity) {

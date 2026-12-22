@@ -14,6 +14,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/SalahTimes.h"
 
 void ClockSyncActivity::onEnter() {
   Activity::onEnter();
@@ -74,6 +75,7 @@ void ClockSyncActivity::runSync() {
   // Mark as synced so the auto-sync hook stops firing on future WiFi connects.
   SETTINGS.clockHasBeenSynced = 1;
   SETTINGS.saveToFile();
+  salah::noteSync();
 
   // Read the freshly synced time back for the user-facing confirmation.
   char buf[9];
@@ -95,7 +97,7 @@ void ClockSyncActivity::loop() {
 
   int x = 0;
   int y = 0;
-  if (mappedInput.wasPressed(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
     finish();
   }
 }

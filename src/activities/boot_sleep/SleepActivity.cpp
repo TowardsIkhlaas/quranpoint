@@ -1,5 +1,6 @@
 #include "SleepActivity.h"
 
+#include <HalClock.h>
 #include <BitmapHelpers.h>
 #include <BmpToBmpConverter.h>
 #include <BoardConfig.h>
@@ -26,10 +27,13 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "activities/reader/MushafMarks.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "images/Logo120.h"
+#include "util/SalahTimes.h"
+#include "components/HomeArt.h"
+#include "components/MushafIcons.h"
 #include "images/MoonIcon.h"
 
 namespace {
@@ -748,6 +752,7 @@ void SleepActivity::onEnter() {
   }
 
   const bool frameWasInverted = display.isInverted();
+  ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
 
   // The remaining sleep screens draw fresh content in normal polarity. This
   // activity draws directly from onEnter (outside ActivityManager's
@@ -762,13 +767,7 @@ void SleepActivity::onEnter() {
     // output-level inversion first so the retained content keeps its visible
     // polarity after the display driver returns to normal.
     if (frameWasInverted) renderer.invertScreen();
-    if (APP_STATE.lastSleepFromReader) {
-      ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-    }
     drawSleepPopupPreservingFrame(renderer);
-    if (APP_STATE.lastSleepFromReader) {
-      renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-    }
     // Under the popup, before the sleep screen replaces it: the measurement
     // lightens dark areas of whatever is shown. Only on USB power: it adds
     // about 9 s to every sleep.
@@ -781,13 +780,7 @@ void SleepActivity::onEnter() {
   }
 
   // Show popup with reader orientation only when going to sleep from reader
-  if (APP_STATE.lastSleepFromReader) {
-    ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  } else {
-    GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
-  }
+  GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
   // Under the popup, before the sleep screen replaces it (see above). Quick
   // Resume keeps its frame, so it never measures.
   if (gpio.isUsbConnected()) display.refreshVcom();
@@ -879,18 +872,113 @@ void SleepActivity::renderCustomSleepScreen() const {
 // the multi-flash GC waveform (0xF7) that FULL_REFRESH selects (#2471's blinking
 // complaint), except on Metalio.
 void SleepActivity::renderDefaultSleepScreen() const {
-  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM &&
-      SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
-    renderBlankSleepScreen();
-  }
-
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
+  const bool ornamental = SETTINGS.sleepDesign == CrossPointSettings::ORNAMENTAL_TIMES ||
+                          SETTINGS.sleepDesign == CrossPointSettings::ORNAMENTAL;
+  const bool wantTimes = SETTINGS.sleepDesign == CrossPointSettings::ORNAMENTAL_TIMES ||
+                         SETTINGS.sleepDesign == CrossPointSettings::MINIMAL_TIMES;
+  const bool wide = pageWidth > pageHeight;
+  const int coverW = wide ? 640 : 480;
+  const int coverH = wide ? 480 : 640;
+  const homeart::Rect field = ornamental ? homeart::cover(renderer)
+                                         : homeart::Rect{(pageWidth - coverW) / 2 + 20, (pageHeight - coverH) / 2 + 20,
+                                                         coverW - 40, coverH - 40};
+  const auto centred = [&](const int font, const int x, const int y, const char* text, const EpdFontFamily::Style style) {
+    renderer.drawText(font, x - renderer.getTextWidth(font, text, style) / 2, y, text, true, style);
+  };
+  salah::Store prayers;
+  prayers.load();
+  time_t now = 0;
+  int16_t times[salah::TIMES];
+  int nowMinutes = 0;
+  const bool showTimes = wantTimes && prayers.enabled && SETTINGS.clockHasBeenSynced && halClock.utcNow(now) &&
+                         salah::compute(prayers, now, times, &nowMinutes);
+  const int radius = ornamental ? homeart::MEDALLION_RADIUS : 96;
+  const int diameter = 2 * radius;
+  constexpr int spacing = 14;
+  const int plaqueW = wide ? 184 : 412;
+  const int plaqueH = wide ? 236 : 86;
+  int cx = field.x + field.w / 2;
+  int cy = field.y + field.h / 2;
+  int plaqueX = 0;
+  int plaqueY = 0;
+  if (showTimes && wide) {
+    plaqueX = field.x + (field.w - diameter - spacing - plaqueW) / 2 + diameter + spacing;
+    plaqueY = cy - plaqueH / 2;
+    cx = plaqueX - spacing - radius;
+  } else if (showTimes) {
+    plaqueY = field.y + (field.h - diameter - spacing - plaqueH) / 2 + diameter + spacing;
+    plaqueX = cx - plaqueW / 2;
+    cy = plaqueY - spacing - radius;
+  }
+  if (ornamental) homeart::medallion(renderer, cx, cy);
+  mushaficons::drawRihl(renderer, cx, cy - 22);
+  centred(UI_12_FONT_ID, cx, cy + 46, tr(STR_CROSSPOINT), EpdFontFamily::BOLD);
+  if (showTimes) {
+    static const char* const months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    struct tm date {};
+    localtime_r(&now, &date);
+    char line[48];
+    const bool use12Hour = SETTINGS.clockFormat == 1;
+    if (ornamental) {
+      renderer.fillRoundedRect(plaqueX, plaqueY, plaqueW, plaqueH, 12, Color::White);
+      renderer.drawRoundedRect(plaqueX, plaqueY, plaqueW, plaqueH, 2, 12, true);
+      renderer.drawRoundedRect(plaqueX + 5, plaqueY + 5, plaqueW - 10, plaqueH - 10, 1, 8, true);
+    }
+    const int plaqueMiddle = plaqueX + plaqueW / 2;
+    if (wide) {
+      centred(SMALL_FONT_ID, plaqueMiddle, plaqueY + 14, prayers.cityName, EpdFontFamily::BOLD);
+      snprintf(line, sizeof(line), "%d %s", date.tm_mday, months[date.tm_mon % 12]);
+      centred(SMALL_FONT_ID, plaqueMiddle, plaqueY + 32, line, EpdFontFamily::REGULAR);
+      for (int i = 0; i < salah::TIMES; i++) {
+        const int y = plaqueY + 60 + i * 28;
+        char value[8];
+        salah::formatMinutes(times[i], use12Hour, value, sizeof(value));
+        renderer.drawText(SMALL_FONT_ID, plaqueX + 20, y + 2, salah::timeName(i));
+        renderer.drawText(UI_10_FONT_ID, plaqueX + plaqueW - 20 - renderer.getTextWidth(UI_10_FONT_ID, value, EpdFontFamily::BOLD),
+                          y, value, true, EpdFontFamily::BOLD);
+      }
+    } else {
+      snprintf(line, sizeof(line), "%s   %d %s", prayers.cityName, date.tm_mday, months[date.tm_mon % 12]);
+      centred(SMALL_FONT_ID, plaqueMiddle, plaqueY + 12, line, EpdFontFamily::BOLD);
+      const int column = (plaqueW - 24) / salah::TIMES;
+      for (int i = 0; i < salah::TIMES; i++) {
+        const int x = plaqueX + 12 + i * column + column / 2;
+        char value[8];
+        salah::formatMinutes(times[i], use12Hour, value, sizeof(value));
+        centred(SMALL_FONT_ID, x, plaqueY + 36, salah::timeName(i), EpdFontFamily::REGULAR);
+        centred(UI_10_FONT_ID, x, plaqueY + 54, value, EpdFontFamily::BOLD);
+      }
+    }
+  }
+  {
+    constexpr int powerX = 479;
+    const char* hold = tr(STR_HOLD);
+    const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, hold);
+    const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID);
+    switch (renderer.getOrientation()) {
+      case GfxRenderer::Orientation::LandscapeCounterClockwise:
+        mushaficons::drawIcon(renderer, mushaficons::IconLeft, 16, pageHeight - 1 - powerX);
+        renderer.drawText(SMALL_FONT_ID, 8, pageHeight - 1 - powerX + 14, hold);
+        break;
+      case GfxRenderer::Orientation::LandscapeClockwise:
+        mushaficons::drawIcon(renderer, mushaficons::IconRight, pageWidth - 16, powerX);
+        renderer.drawText(SMALL_FONT_ID, pageWidth - 8 - textWidth, powerX + 14, hold);
+        break;
+      case GfxRenderer::Orientation::PortraitInverted:
+        mushaficons::drawIcon(renderer, mushaficons::IconDown, pageWidth - 1 - powerX, pageHeight - 16);
+        renderer.drawText(SMALL_FONT_ID, pageWidth - 1 - powerX - textWidth / 2, pageHeight - 30 - lineHeight, hold);
+        break;
+      default:
+        mushaficons::drawIcon(renderer, mushaficons::IconUp, powerX, 16);
+        renderer.drawText(SMALL_FONT_ID, powerX - textWidth / 2, 28, hold);
+        break;
+    }
+  }
 
   // Make sleep screen dark unless light is selected in settings
   if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
@@ -1131,6 +1219,35 @@ void SleepActivity::renderCoverSleepScreen() const {
     if (!lastXtc.load()) {
       LOG_ERR("SLP", "Failed to load last XTC");
       return (this->*renderNoCoverSleepScreen)();
+    }
+
+    MushafState mushaf;
+    if (APP_STATE.openEpubPath == MushafState::BOOK_PATH && mushaf.load()) {
+      uint8_t* frame = renderer.getFrameBuffer();
+      const size_t size = renderer.getBufferSize();
+      uint32_t screen = mushaf.lastScreen;
+      HalFile progress;
+      uint8_t raw[4];
+      if (Storage.openFileForRead("SLP", lastXtc.getCachePath() + "/progress.bin", progress) &&
+          progress.read(raw, 4) == 4) {
+        screen = raw[0] | (raw[1] << 8) | (raw[2] << 16) | (static_cast<uint32_t>(raw[3]) << 24);
+      }
+      if (frame && screen < lastXtc.getPageCount() && lastXtc.loadPage(screen, frame, size) != 0) {
+        if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW) {
+          const auto reversed = [](uint8_t value) -> uint8_t {
+            value = static_cast<uint8_t>((value >> 4) | (value << 4));
+            value = static_cast<uint8_t>(((value & 0xCC) >> 2) | ((value & 0x33) << 2));
+            return static_cast<uint8_t>(((value & 0xAA) >> 1) | ((value & 0x55) << 1));
+          };
+          for (size_t i = 0; i < size / 2; i++) {
+            const uint8_t tail = reversed(frame[size - 1 - i]);
+            frame[size - 1 - i] = reversed(frame[i]);
+            frame[i] = tail;
+          }
+        }
+        renderer.displayBuffer(kSleepClean);
+        return;
+      }
     }
 
     if (!lastXtc.generateCoverBmp()) {

@@ -38,6 +38,8 @@ class HalPowerManager {
   // Control CPU frequency for power saving
   void setPowerSaving(bool enabled);
 
+  bool nap(uint32_t ms) const;
+
   // Setup wake up GPIO and enter deep sleep
   // Should be called inside main loop() to handle the currentLockMode
   // wakeOnHeldButton: arm the wake without waiting for the power button's
