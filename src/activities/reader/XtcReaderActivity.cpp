@@ -148,11 +148,13 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
 }
 
 void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
-  const auto sb = SETTINGS.statusBarSpec();
-  const bool drawBottom = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
+  const bool adhkarBook = bookPath == adhkar::BOOK_PATH;
+  const uint8_t mode = adhkarBook ? static_cast<uint8_t>(CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM)
+                                  : SETTINGS.statusBarSpec().xtcMode;
+  const bool drawBottom = mode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
                           position == StatusBarOverlayPosition::Bottom;
-  const bool drawTop = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP &&
-                       position == StatusBarOverlayPosition::Top;
+  const bool drawTop =
+      mode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP && position == StatusBarOverlayPosition::Top;
   if (!drawBottom && !drawTop) {
     return;
   }
@@ -184,10 +186,10 @@ void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const Stat
     renderer.fillRect(0, clearY, renderer.getScreenWidth(), clearHeight, false);
   }
 
-  const int pageCount = static_cast<int>(xtc->getPageCount());
-  const int displayPage = static_cast<int>(currentPage) + 1;
-  const float progress = pageCount > 0 ? (static_cast<float>(displayPage) * 100.0f) / pageCount : 0.0f;
   const auto pageInfo = getStatusBarInfo();
+  const int pageCount = adhkarBook ? pageInfo.pageCount : static_cast<int>(xtc->getPageCount());
+  const int displayPage = adhkarBook ? pageInfo.currentPage : static_cast<int>(currentPage) + 1;
+  const float progress = pageCount > 0 ? (static_cast<float>(displayPage) * 100.0f) / pageCount : 0.0f;
   GUI.drawStatusBar(renderer, progress, pageInfo.currentPage, pageInfo.pageCount, pageInfo.title, paddingBottom);
 }
 
@@ -333,7 +335,8 @@ void XtcReaderActivity::renderPage() {
 
   free(pageBuffer);
 
-  const bool top = SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP;
+  const bool top = bookPath != adhkar::BOOK_PATH &&
+                   SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP;
   renderStatusBarOverlay(renderer, top ? StatusBarOverlayPosition::Top : StatusBarOverlayPosition::Bottom);
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
 

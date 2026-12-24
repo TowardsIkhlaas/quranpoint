@@ -59,7 +59,9 @@ bool leftHandSetting() { return SETTINGS.orientation == CrossPointSettings::LAND
 
 const RecentBook* HomeActivity::homeBook() const {
   for (const RecentBook& book : recentBooks) {
-    if (book.path != MUSHAF_PATH && book.path != adhkar::BOOK_PATH) return &book;
+    if (book.path == MUSHAF_PATH) continue;
+    if (book.path == adhkar::BOOK_PATH && adhkarPart != adhkar::PartNone) continue;
+    return &book;
   }
   return nullptr;
 }
