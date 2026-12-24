@@ -270,6 +270,11 @@ void HomeActivity::onEnter() {
   mushafPresent = Storage.exists(MUSHAF_PATH);
   if (mushafPresent) {
     loadRecentBooks(4);
+    if (Storage.exists(adhkar::BOOK_PATH)) {
+      adhkar::Session session;
+      session.load();
+      if (!session.done) adhkarPart = session.part;
+    }
     requestUpdate();
     return;
   }

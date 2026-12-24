@@ -121,7 +121,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
-  doc["lastLandscape"] = lastLandscape;
+  doc["powerSettingsShown"] = powerSettingsShown;
+  for (const auto& name : verseListNames) doc["verseListNames"].add(static_cast<const char*>(name));
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -282,7 +283,6 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   const uint8_t legacyDoublePwrBtn = doc["doubleClickPwrLight"].isNull()         ? defaultDoublePwrBtn()
                                      : (doc["doubleClickPwrLight"] | (uint8_t)1) ? (uint8_t)PWR_FRONTLIGHT
                                                                                  : (uint8_t)IGNORE;
-  lastLandscape = (doc["lastLandscape"] | (uint8_t)LANDSCAPE_CCW) == LANDSCAPE_CW ? LANDSCAPE_CW : LANDSCAPE_CCW;
   doublePwrBtn = clamp(doc["doublePwrBtn"] | legacyDoublePwrBtn, (uint8_t)SHORT_PWRBTN_COUNT, defaultDoublePwrBtn());
   if (BoardConfig::hasHomeKey() && doc["homeButtonLongPressAction"].isNull() &&
       !doc["longPressMenuFunction"].isNull()) {
@@ -294,6 +294,17 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       needsResave = true;
     }
   }
+  if (longPressMenuFunction == LP_MENU_KOSYNC || longPressMenuFunction == LP_MENU_DICTIONARY ||
+      longPressMenuFunction == LP_MENU_CREATE_CLIPPING) {
+    longPressMenuFunction = LP_MENU_DISABLED;
+  }
+  for (uint8_t* action : {&shortPwrBtn, &doublePwrBtn}) {
+    if (*action == PAGE_TURN || *action == FOOTNOTES || *action == CREATE_CLIPPING) *action = IGNORE;
+  }
+  for (uint8_t i = 0; i < VERSE_LISTS; i++) {
+    snprintf(verseListNames[i], VERSE_LIST_NAME_BYTES, "%s", doc["verseListNames"][i] | "");
+  }
+  powerSettingsShown = clamp(doc["powerSettingsShown"] | (uint8_t)0, (uint8_t)2, (uint8_t)0);
 
   // SD card font family name — not in SettingsList, load manually
   const char* sfn = doc["sdFontFamilyName"] | "";

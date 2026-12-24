@@ -13,6 +13,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/CatalogScreens.h"
 #include "components/icons/search32.h"
+#include "network/UpdateNotice.h"
 
 void CatalogActivity::onEnter() {
   UiListActivity::onEnter();
@@ -23,6 +24,7 @@ void CatalogActivity::onEnter() {
 void CatalogActivity::onExit() {
   Activity::onExit();
   if (WiFi.getMode() != WIFI_MODE_NULL) {
+    updatenotice::checkBeforeDisconnect(renderer);
     WiFi.disconnect(false);
     delay(30);
     silentRestart();

@@ -70,7 +70,7 @@ using UiScreen = fui::Screen<32>;
 struct GfxRenderer {
 """ + orientation + r"""
   Orientation orientation = Portrait;
-  int panelWidth = 800, panelHeight = 480;
+  int panelWidth = 800, panelHeight = 480, landscapeReserve = 0;
   Rect header{};
   mutable Rect preview{}, caption{};
   mutable std::string captionText;

@@ -7,6 +7,7 @@
 // comes back exactly as it was, regardless of the Restore Light on Wake
 // preference.
 
+bool sleepInProgress();
 void silentRestart();            // home screen
 void silentRestartToReader();    // currently-open EPUB (APP_STATE.openEpubPath)
 void silentRestartToSettings();  // settings screen

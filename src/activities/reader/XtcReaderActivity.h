@@ -7,14 +7,17 @@
 #include <string>
 #include <vector>
 
-#include "ReaderActivity.h"
 #include "MushafMarks.h"
+#include "ReaderActivity.h"
 #include "XtcWordLayer.h"
+#include "util/AdhkarTimes.h"
 
 class XtcReaderActivity final : public ReaderActivity {
   std::shared_ptr<Xtc> xtc;
   uint32_t currentPage = 0;
   uint32_t savedPage = UINT32_MAX;
+  adhkar::Session adhkarSession;
+  std::atomic<bool> adhkarFinished{false};
 
   enum class UiMode : uint8_t {
     Reading,
@@ -33,7 +36,7 @@ class XtcReaderActivity final : public ReaderActivity {
     ReviewMenu,
     ExitAsk
   };
-  enum UiEvent : uint8_t { EvBack, EvOk, EvLeft, EvRight, EvSideLeft, EvSideRight, EvExit };
+  enum UiEvent : uint8_t { EvBack, EvOk, EvLeft, EvRight, EvSideLeft, EvSideRight, EvExit, EvMarker };
   static constexpr uint8_t EVENT_SLOTS = 16;
 
   XtcWordLayer words;
@@ -43,6 +46,10 @@ class XtcReaderActivity final : public ReaderActivity {
   MushafState state;
   bool hideMode = false;
   bool verseView = false;
+  bool versePeek = false;
+  bool verseReturn = false;
+  uint32_t savedVerse = 0;
+  uint32_t shownVerse = 0;
   uint8_t syncedOrientation = UINT8_MAX;
   uint16_t revealCount = 0;
   uint32_t revealPage = UINT32_MAX;
@@ -63,6 +70,7 @@ class XtcReaderActivity final : public ReaderActivity {
   std::atomic<bool> exitNow{false};
   uint32_t openedPage = UINT32_MAX;
   int8_t openedMarker = -1;
+  bool markersFromHold = false;
   std::atomic<uint8_t> eventHead{0};
   std::atomic<uint8_t> eventTail{0};
   uint8_t events[EVENT_SLOTS] = {};
@@ -81,6 +89,8 @@ class XtcReaderActivity final : public ReaderActivity {
     std::string title;
   };
 
+  bool landscapePages() const;
+  void applyPageOrientation();
   void renderPage();
   bool handleUiInput();
   void pushUiEvent(UiEvent event);
@@ -91,9 +101,14 @@ class XtcReaderActivity final : public ReaderActivity {
   bool fullListMode() const;
   void syncView();
   void backToOptions(int option);
-  void openVerse(uint8_t chapter, uint16_t verse);
-  void stepVerse(int step);
-  void closeVerse();
+  uint32_t verseKey() const;
+  void setVerse(uint8_t chapter, uint16_t verse);
+  uint16_t verseCount(uint8_t chapter) const;
+  bool stepVerse(int step);
+  void leaveVerse();
+  void resumeVerse();
+  void selectVerseWord();
+  void present(bool turned, bool pageStart);
   void renderVerse();
   void drawPageEntry(int left, int right, int bottom);
   void hideWords(int originX, uint16_t from, int only);
@@ -120,6 +135,7 @@ class XtcReaderActivity final : public ReaderActivity {
   bool screenBookmarked() const;
   void renderMushafPage();
   void drawMushafUi();
+  void drawSpine(int left, int right, int bottom);
   void invertTagged(int originX);
   void hintIcons(uint8_t icons[4]) const;
   void drawHints(int x, int width);
@@ -134,6 +150,10 @@ class XtcReaderActivity final : public ReaderActivity {
   void openChapterSelection();
   void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
   StatusBarInfo getStatusBarInfo() const;
+  void openAdhkar();
+  void noteAdhkarPage();
+  bool onAdhkarEnd() const;
+  void finishAdhkar();
   void saveProgress();
   void loadProgress();
 
@@ -147,6 +167,7 @@ class XtcReaderActivity final : public ReaderActivity {
 
  public:
   static inline bool openSavedNext = false;
+  static inline bool openAdhkarNext = false;
   bool savedFromHome = false;
   static inline int8_t openMarkerNext = -1;
 

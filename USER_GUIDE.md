@@ -1,5 +1,7 @@
 # CrossPoint User Guide
 
+This is the guide for CrossPoint, which QuranPoint is built on. Some menus and buttons are different in QuranPoint.
+
 Welcome to the **CrossPoint** firmware. This guide outlines the hardware controls, navigation, and reading features of the device.
 
 - [CrossPoint User Guide](#crosspoint-user-guide)

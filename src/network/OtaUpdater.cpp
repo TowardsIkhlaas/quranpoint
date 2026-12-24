@@ -27,7 +27,7 @@ constexpr char latestReleaseUrl[] = "https://api.github.com/repos/TowardsIkhlaas
 const char* versionOf(const char* tag) { return tag[0] == 'v' ? tag + 1 : tag; }
 }  // namespace
 
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate(const int timeoutMs, const uint32_t totalTimeoutMs) {
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
@@ -52,20 +52,26 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
              board_tag::boardName());
   }
   bool assetNameSet = false;
-  const bool ok = HttpDownloader::fetchUrl(latestReleaseUrl, [&](const uint8_t* data, size_t len) {
+  const auto onData = [&](const uint8_t* data, size_t len) {
     size_t offset = 0;
     while (!assetNameSet && offset < len) {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
       offset++;
       if (releaseParser.foundTag()) {
-        snprintf(assetName, sizeof(assetName), "quranpoint-%s%s.bin", versionOf(releaseParser.getTagName()), assetSuffix);
+        snprintf(assetName, sizeof(assetName), "quranpoint-%s%s.bin", versionOf(releaseParser.getTagName()),
+                 assetSuffix);
         releaseParser.setFirmwareAssetName(assetName);
         assetNameSet = true;
       }
     }
     if (offset < len) releaseParser.feed(reinterpret_cast<const char*>(data + offset), len - offset);
     return true;
-  });
+  };
+  HttpDownloader::FetchOptions options;
+  options.timeoutMs = timeoutMs;
+  options.totalTimeoutMs = totalTimeoutMs;
+  const bool ok = timeoutMs > 0 ? HttpDownloader::fetchUrl(latestReleaseUrl, onData, options)
+                                : HttpDownloader::fetchUrl(latestReleaseUrl, onData);
   if (!ok) {
     LOG_ERR("OTA", "Release check fetch failed");
     return HTTP_ERROR;

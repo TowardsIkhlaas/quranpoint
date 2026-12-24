@@ -26,6 +26,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/HttpDownloader.h"
+#include "network/UpdateNotice.h"
 
 namespace fui = freeink::ui;
 
@@ -85,6 +86,7 @@ void FontDownloadActivity::onExit() {
   Activity::onExit();
 
   if (WiFi.getMode() != WIFI_MODE_NULL) {
+    updatenotice::checkBeforeDisconnect(renderer);
     WiFi.disconnect(false);
     delay(30);
     silentRestart();

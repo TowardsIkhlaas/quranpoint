@@ -27,6 +27,7 @@ bool XtcReaderActivity::loadBook() {
     return false;
   }
   xtc = std::move(loadedXtc);
+  applyPageOrientation();
   xtc->setupCacheDir();
   if (words.open(bookPath)) {
     marks.load();
@@ -38,6 +39,7 @@ bool XtcReaderActivity::loadBook() {
     if (day != state.khatmahDay) state.save();
   }
   loadProgress();
+  openAdhkar();
   if (openSavedNext && words.available()) {
     uiMode = UiMode::Groups;
     savedFromHome = true;
@@ -49,6 +51,7 @@ bool XtcReaderActivity::loadBook() {
     uint32_t page = 0;
     if (marker.page != 0 && words.findPage(words.viewOf(currentPage), marker.chapter, marker.verse, 1, page)) {
       currentPage = page;
+      if (verseView) setVerse(marker.chapter, marker.verse);
     }
     openedMarker = openMarkerNext;
   }
@@ -90,16 +93,31 @@ bool XtcReaderActivity::handleFormatInput() {
 
 void XtcReaderActivity::applyInitialOrientation() { renderer.setOrientation(GfxRenderer::Orientation::Portrait); }
 
+bool XtcReaderActivity::landscapePages() const {
+  return xtc && xtc->hasLandscapePages() &&
+         (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ||
+          SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW);
+}
+
+void XtcReaderActivity::applyPageOrientation() {
+  if (landscapePages()) {
+    ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
+  } else {
+    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  }
+}
+
 void XtcReaderActivity::renderBook() {
   if (!xtc) {
     return;
   }
 
-  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  applyPageOrientation();
   processUiEvents();
   renderPage();
-  if (savedPage != currentPage) saveProgress();
+  if (savedPage != currentPage || savedVerse != verseKey()) saveProgress();
   updateState();
+  noteAdhkarPage();
 }
 
 XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
@@ -179,8 +197,10 @@ void XtcReaderActivity::renderPage() {
     renderMushafPage();
     return;
   }
-  const uint16_t pageWidth = xtc->getPageWidth();
-  const uint16_t pageHeight = xtc->getPageHeight();
+  const bool landscape = landscapePages();
+  const uint16_t pageWidth = landscape ? xtc->getPageHeight() : xtc->getPageWidth();
+  const uint16_t pageHeight = landscape ? xtc->getPageWidth() : xtc->getPageHeight();
+  const uint32_t storedPage = landscape ? currentPage + xtc->getPageCount() : currentPage;
   const uint8_t bitDepth = xtc->getBitDepth();
 
   size_t pageBufferSize;
@@ -199,7 +219,7 @@ void XtcReaderActivity::renderPage() {
     return;
   }
 
-  size_t bytesRead = xtc->loadPage(currentPage, pageBuffer, pageBufferSize);
+  size_t bytesRead = xtc->loadPage(storedPage, pageBuffer, pageBufferSize);
   if (bytesRead == 0) {
     LOG_ERR("XTR", "Failed to load page %lu: bufferSize=%lu bitDepth=%u error=%s", currentPage, pageBufferSize,
             bitDepth, xtc::errorToString(xtc->getLastError()));
@@ -324,6 +344,7 @@ void XtcReaderActivity::renderPage() {
 bool XtcReaderActivity::pageTurn(bool isForward) {
   if (!xtc) return false;
   if (isForward) {
+    if (onAdhkarEnd()) finishAdhkar();
     if (currentPage < xtc->getPageCount()) {
       currentPage++;
       return true;
@@ -359,14 +380,51 @@ void XtcReaderActivity::onReturnFromEndOfBook() {
   }
 }
 
+void XtcReaderActivity::openAdhkar() {
+  const bool fromHome = openAdhkarNext;
+  openAdhkarNext = false;
+  if (bookPath != adhkar::BOOK_PATH) return;
+  adhkarSession.load();
+  if (adhkarSession.part == adhkar::PartNone) return;
+  const auto& chapters = xtc->getChapters();
+  if (static_cast<size_t>(adhkarSession.part) >= chapters.size()) {
+    adhkarSession.part = adhkar::PartNone;
+    return;
+  }
+  const auto& chapter = chapters[adhkarSession.part];
+  const bool outside = currentPage < chapter.startPage || currentPage > chapter.endPage;
+  if (!adhkarSession.started || (fromHome && outside)) currentPage = chapter.startPage;
+  if (!adhkarSession.started) {
+    adhkarSession.started = true;
+    adhkarSession.save();
+  }
+}
+
+void XtcReaderActivity::noteAdhkarPage() {
+  if (onAdhkarEnd()) finishAdhkar();
+}
+
+bool XtcReaderActivity::onAdhkarEnd() const {
+  return adhkarSession.part != adhkar::PartNone && !adhkarSession.done &&
+         currentPage == xtc->getChapters()[adhkarSession.part].endPage;
+}
+
+void XtcReaderActivity::finishAdhkar() {
+  if (adhkarFinished.exchange(true)) return;
+  adhkarSession.done = true;
+  adhkarSession.save();
+}
+
 void XtcReaderActivity::saveProgress() {
   if (!xtc) return;
   savedPage = currentPage;
-  uint8_t data[4];
+  savedVerse = verseKey();
+  uint8_t data[8];
   data[0] = currentPage & 0xFF;
   data[1] = (currentPage >> 8) & 0xFF;
   data[2] = (currentPage >> 16) & 0xFF;
   data[3] = (currentPage >> 24) & 0xFF;
+  for (int i = 0; i < 4; i++) data[4 + i] = (savedVerse >> (8 * i)) & 0xFF;
   if (!ProgressFile::writeAtomic(xtc->getCachePath(), data, sizeof(data))) {
     LOG_ERR("XTC", "Failed to save progress: page %lu", currentPage);
   }
@@ -376,11 +434,18 @@ void XtcReaderActivity::loadProgress() {
   if (!xtc) return;
   HalFile f;
   if (Storage.openFileForRead("XTC", xtc->getCachePath() + "/progress.bin", f)) {
-    uint8_t data[4];
-    if (f.read(data, 4) == 4) {
+    uint8_t data[8] = {};
+    if (f.read(data, sizeof(data)) >= 4) {
       currentPage = data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
       if (currentPage >= xtc->getPageCount() && xtc->getPageCount() > 0) {
         currentPage = xtc->getPageCount() - 1;
+      }
+      const auto chapter = data[6];
+      const auto verse = static_cast<uint16_t>(data[4] | (data[5] << 8));
+      if (words.available() && verse > 0 && verse <= verseCount(chapter)) {
+        verseChapter = chapter;
+        verseVerse = verse;
+        verseView = true;
       }
       LOG_DBG("XTC", "Loaded progress: page %lu/%lu", currentPage + 1, xtc->getPageCount());
     }

@@ -6,6 +6,8 @@
 #include <cstring>
 #include <ctime>
 
+#include "CrossPointSettings.h"
+
 namespace {
 constexpr char MARKS_DIR[] = "/.crosspoint";
 constexpr char MARKS_PATH[] = "/.crosspoint/mushaf_marks.bin";
@@ -39,9 +41,15 @@ bool matches(const MushafMarks::Entry& e, const uint8_t group) {
 }
 }  // namespace
 
-const char* MushafMarks::listName(const uint8_t list) {
+const char* MushafMarks::defaultListName(const uint8_t list) {
   static const char* const names[LIST_COUNT] = {"Jumu'ah", "Before sleep", "Morning", "Evening", "Duas", "Memorise"};
   return list < LIST_COUNT ? names[list] : "";
+}
+
+const char* MushafMarks::listName(const uint8_t list) {
+  static_assert(LIST_COUNT == CrossPointSettings::VERSE_LISTS);
+  if (list < LIST_COUNT && SETTINGS.verseListNames[list][0] != '\0') return SETTINGS.verseListNames[list];
+  return defaultListName(list);
 }
 
 const char* MushafMarks::groupName(const uint8_t group) {
@@ -51,7 +59,7 @@ const char* MushafMarks::groupName(const uint8_t group) {
 uint16_t MushafMarks::today() {
   const time_t now = time(nullptr);
   if (now < 1735689600) return 0;
-  struct tm local {};
+  struct tm local{};
   localtime_r(&now, &local);
   const long days = civilDays(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) - civilDays(2025, 1, 1) + 1;
   return days > 0 && days < 65000 ? static_cast<uint16_t>(days) : 0;
@@ -115,7 +123,13 @@ bool MushafMarks::save() const {
   {
     HalFile file;
     if (!Storage.openFileForWrite("MRK", MARKS_TMP_PATH, file)) return false;
-    const uint8_t header[8] = {'X', 'M', 'R', 'K', 2, options, static_cast<uint8_t>(entries.size() & 0xFF),
+    const uint8_t header[8] = {'X',
+                               'M',
+                               'R',
+                               'K',
+                               2,
+                               options,
+                               static_cast<uint8_t>(entries.size() & 0xFF),
                                static_cast<uint8_t>(entries.size() >> 8)};
     if (file.write(header, sizeof(header)) != sizeof(header)) return false;
     uint8_t record[RECORD_BYTES];

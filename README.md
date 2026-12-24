@@ -7,6 +7,7 @@ A pocket mushaf for the Xteink X3 e-reader. It is a flavor of
 - Word by word and verse translations
 - Tags, bookmarks, reading markers, khatmah and memorization mode
 - Salah times on the home and sleep screens
+- Morning and evening adhkar at the right time of day
 
 ## Install
 
@@ -16,7 +17,7 @@ A pocket mushaf for the Xteink X3 e-reader. It is a flavor of
 
 After that, Settings > System > Check for Updates installs new versions over Wi-Fi.
 
-The mushaf pages and translations are separate files on the SD card. They are not in this repository or its releases yet.
+The mushaf pages, translations and adhkar book are separate files on the SD card. They are not in this repository or its releases yet.
 
 QuranPoint is made for the X3. Other devices are untested.
 

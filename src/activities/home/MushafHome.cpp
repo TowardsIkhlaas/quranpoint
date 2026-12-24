@@ -1,10 +1,9 @@
-#include <esp_attr.h>
-
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <esp_attr.h>
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +29,7 @@ using Button = MappedInputManager::Button;
 constexpr int BAR_TOP = 700;
 constexpr int8_t BOOK_ROW = 4;
 constexpr int8_t SALAH_ROW = 5;
+constexpr int8_t ADHKAR_ROW = 6;
 constexpr uint32_t CURSOR_MAGIC = 0x51484300;
 RTC_NOINIT_ATTR uint32_t homeCursor;
 
@@ -57,7 +57,14 @@ bool landscapeSetting() {
 bool leftHandSetting() { return SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW; }
 }  // namespace
 
-int HomeActivity::homeRows(int8_t kinds[6]) const {
+const RecentBook* HomeActivity::homeBook() const {
+  for (const RecentBook& book : recentBooks) {
+    if (book.path != MUSHAF_PATH && book.path != adhkar::BOOK_PATH) return &book;
+  }
+  return nullptr;
+}
+
+int HomeActivity::homeRows(int8_t kinds[HOME_ROWS]) const {
   MushafState state;
   state.load();
   int count = 0;
@@ -65,12 +72,8 @@ int HomeActivity::homeRows(int8_t kinds[6]) const {
   for (int8_t i = 0; i < MushafState::MARKERS; i++) {
     if (state.markers[i].page != 0) kinds[count++] = static_cast<int8_t>(i + 1);
   }
-  for (const RecentBook& book : recentBooks) {
-    if (book.path != MUSHAF_PATH) {
-      kinds[count++] = BOOK_ROW;
-      break;
-    }
-  }
+  if (homeBook()) kinds[count++] = BOOK_ROW;
+  if (adhkarPart != adhkar::PartNone) kinds[count++] = ADHKAR_ROW;
   salah::Store store;
   store.load();
   if (store.enabled) kinds[count++] = SALAH_ROW;
@@ -78,7 +81,7 @@ int HomeActivity::homeRows(int8_t kinds[6]) const {
 }
 
 namespace {
-int restoredRow(const int8_t kinds[6], const int count) {
+int restoredRow(const int8_t* kinds, const int count) {
   if ((homeCursor & 0xFFFFFF00u) != CURSOR_MAGIC) return 0;
   const int8_t kind = static_cast<int8_t>(homeCursor & 0xFF);
   for (int i = 0; i < count; i++) {
@@ -94,11 +97,11 @@ void HomeActivity::loopMushafHome() {
   const bool sideBack = mappedInput.wasReleased(Button::PageBack);
   const bool sideForward = mappedInput.wasReleased(Button::PageForward);
   if (homeRow < 0) {
-    int8_t kinds[6];
+    int8_t kinds[HOME_ROWS];
     homeRow = restoredRow(kinds, homeRows(kinds));
   }
   if (mappedInput.wasReleased(Button::Back)) {
-    int8_t kinds[6];
+    int8_t kinds[HOME_ROWS];
     const int count = homeRows(kinds);
     const int8_t kind = kinds[std::clamp(homeRow, 0, count - 1)];
     if (kind == SALAH_ROW) {
@@ -112,12 +115,15 @@ void HomeActivity::loopMushafHome() {
       return;
     }
     if (kind == BOOK_ROW) {
-      for (const RecentBook& book : recentBooks) {
-        if (book.path != MUSHAF_PATH) {
-          onRecentBookSelected(book.path);
-          return;
-        }
+      if (const RecentBook* book = homeBook()) {
+        onRecentBookSelected(book->path);
+        return;
       }
+    }
+    if (kind == ADHKAR_ROW) {
+      XtcReaderActivity::openAdhkarNext = true;
+      onRecentBookSelected(adhkar::BOOK_PATH);
+      return;
     }
     XtcReaderActivity::openMarkerNext = static_cast<int8_t>(kind - 1);
     onRecentBookSelected(MUSHAF_PATH);
@@ -129,7 +135,7 @@ void HomeActivity::loopMushafHome() {
   } else if (mappedInput.wasReleased(Button::Right)) {
     onSettingsOpen();
   } else if (sideBack || sideForward) {
-    int8_t kinds[6];
+    int8_t kinds[HOME_ROWS];
     const int count = homeRows(kinds);
     const int step = (sideBack ? -1 : 1) * leftStep * -1;
     homeRow = (std::clamp(homeRow, 0, count - 1) + count + step) % count;
@@ -155,23 +161,18 @@ void HomeActivity::renderMushafHome() {
   const int right = landscape ? left + width - strip : width;
   const int bottom = landscape ? height - 8 : BAR_TOP - 12;
 
-  const RecentBook* lastBook = nullptr;
-  for (const RecentBook& book : recentBooks) {
-    if (book.path != MUSHAF_PATH) {
-      lastBook = &book;
-      break;
-    }
-  }
+  const RecentBook* lastBook = homeBook();
   MushafState state;
   state.load();
   salah::Store prayers;
   prayers.load();
-  int8_t kinds[6];
+  int8_t kinds[HOME_ROWS];
   const int rowCount = homeRows(kinds);
   if (homeRow < 0) homeRow = restoredRow(kinds, rowCount);
   homeRow = std::clamp(homeRow, 0, rowCount - 1);
   const bool salahRow = kinds[rowCount - 1] == SALAH_ROW;
-  const int quranRows = rowCount - (lastBook ? 1 : 0) - (salahRow ? 1 : 0);
+  const bool adhkarRow = adhkarPart != adhkar::PartNone;
+  const int quranRows = rowCount - (lastBook ? 1 : 0) - (adhkarRow ? 1 : 0) - (salahRow ? 1 : 0);
   const bool khatmah = state.khatmahDaily != 0 && state.last.page != 0;
   const int8_t activeKind = kinds[homeRow];
 
@@ -195,7 +196,7 @@ void HomeActivity::renderMushafHome() {
 
   const bool use12Hour = SETTINGS.clockFormat == 1;
   time_t now = 0;
-  struct tm local {};
+  struct tm local{};
   const bool clockSet = SETTINGS.clockHasBeenSynced && halClock.utcNow(now) && halClock.localTime(local);
   if (clockSet) {
     static const char* const days[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -259,16 +260,18 @@ void HomeActivity::renderMushafHome() {
   const homeart::Image& nameArt =
       homeart::image(started && shown.chapter >= 1 && shown.chapter <= 114 ? shown.chapter : 1);
 
-  constexpr int rowHeight = 30;
   constexpr int panelH = 92;
   constexpr int bandH = 80;
   const int heroHeight = smallHeight + 4;
-  const int listHeight = quranRows * rowHeight;
   const int khatmahHeight = khatmah ? 40 : 0;
-  const int bookHeight = lastBook ? rowHeight : 0;
   const int salahHeight = salahRow ? panelH : 0;
-  const int sections = 2 + (khatmah ? 1 : 0) + (lastBook ? 1 : 0) + (salahRow ? 1 : 0);
-  const int used = bandH + 8 + heroHeight + listHeight + khatmahHeight + bookHeight + salahHeight + 4;
+  const int fixedHeight = bandH + 8 + heroHeight + khatmahHeight + salahHeight + 4;
+  const int textRows = quranRows + (lastBook ? 1 : 0) + (adhkarRow ? 1 : 0);
+  const int rowHeight = std::min(30, (innerH - fixedHeight) / textRows);
+  const int listHeight = quranRows * rowHeight;
+  const int bookHeight = lastBook ? rowHeight : 0;
+  const int sections = 2 + (khatmah ? 1 : 0) + (lastBook ? 1 : 0) + (adhkarRow ? 1 : 0) + (salahRow ? 1 : 0);
+  const int used = fixedHeight + textRows * rowHeight;
   const int gap = std::clamp((innerH - used) / sections, 0, 56);
 
   const auto centered = [&](const int font, const int centre, const int y, const char* text,
@@ -284,7 +287,7 @@ void HomeActivity::renderMushafHome() {
              style, !selected);
   };
 
-  int rowMiddle[6] = {};
+  int rowMiddle[HOME_ROWS] = {};
   int y = innerY;
   homeart::lattice(renderer, innerX, y, innerW, bandH);
   renderer.drawLine(innerX, y + bandH, innerX + innerW - 1, y + bandH, true);
@@ -303,7 +306,8 @@ void HomeActivity::renderMushafHome() {
   if (!started) {
     snprintf(line, sizeof(line), "Mushaf al-Madinah");
   } else if (shown.juz != 0) {
-    snprintf(line, sizeof(line), "Juz %u  \xC2\xB7  %u", static_cast<unsigned>(shown.juz), static_cast<unsigned>(shown.page));
+    snprintf(line, sizeof(line), "Juz %u  \xC2\xB7  %u", static_cast<unsigned>(shown.juz),
+             static_cast<unsigned>(shown.page));
   } else {
     snprintf(line, sizeof(line), "%u", static_cast<unsigned>(shown.page));
   }
@@ -351,6 +355,11 @@ void HomeActivity::renderMushafHome() {
     renderer.drawText(UI_10_FONT_ID, x + w - 12 - renderer.getTextWidth(UI_10_FONT_ID, fitted.c_str(), style), textY,
                       fitted.c_str(), !selected, style);
     y += bookHeight + gap;
+  }
+  if (adhkarRow) {
+    const int index = quranRows + (lastBook ? 1 : 0);
+    drawChoice(index, middle - 90, y, 180, adhkar::partName(adhkarPart));
+    rowMiddle[index] = y + rowHeight / 2;
   }
 
   const int panelW = innerW - 12;

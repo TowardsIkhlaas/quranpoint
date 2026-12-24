@@ -14,6 +14,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/UpdateNotice.h"
 #include "util/SalahTimes.h"
 
 void ClockSyncActivity::onEnter() {
@@ -34,6 +35,7 @@ void ClockSyncActivity::onExit() {
   Activity::onExit();
 
   if (shouldTearDownWifiOnExit && WiFi.getMode() != WIFI_MODE_NULL) {
+    updatenotice::checkBeforeDisconnect(renderer);
     WiFi.disconnect(false);
     delay(30);
     silentRestart();

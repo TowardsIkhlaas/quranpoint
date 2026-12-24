@@ -109,12 +109,18 @@ class MushafVerses {
   bool open(const std::string& bookPath);
   bool available() const { return ready; }
   uint8_t lineHeight() const { return line; }
+  uint16_t verseCount(uint8_t chapter) const { return chapter >= 1 && chapter <= CHAPTERS ? counts[chapter - 1] : 0; }
+  bool hasHeads() const { return heads != 0; }
   bool begin(HalFile& file, uint8_t chapter, uint16_t verse, uint16_t* advances, uint8_t& count) const;
+  bool beginHead(HalFile& file, uint8_t head, uint16_t* advances, uint8_t& count) const;
   static bool glyph(HalFile& file, Glyph& out);
 
  private:
   std::string path;
   bool ready = false;
   uint8_t line = 0;
+  uint32_t heads = 0;
+
+  bool beginAt(HalFile& file, uint32_t entry, uint16_t* advances, uint8_t& count) const;
   uint16_t counts[CHAPTERS] = {};
 };

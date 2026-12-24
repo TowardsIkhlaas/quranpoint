@@ -37,7 +37,11 @@ class XtcParser {
   void close();
 
   // Header information access
-  uint16_t getPageCount() const { return m_header.pageCount; }
+  uint16_t getPageCount() const { return hasLandscapePages() ? m_header.pageCount / 2 : m_header.pageCount; }
+  bool hasLandscapePages() const {
+    return m_header.layoutTag == LANDSCAPE_PAIRS && m_header.pageTableOffset >= sizeof(XtcHeader) &&
+           m_header.pageCount % 2 == 0 && m_bitDepth == 1;
+  }
   uint16_t getWidth() const { return m_defaultWidth; }
   uint16_t getHeight() const { return m_defaultHeight; }
   uint8_t getBitDepth() const { return m_bitDepth; }  // 1 = XTC/XTG, 2 = XTCH/XTH

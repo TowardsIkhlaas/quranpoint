@@ -310,13 +310,16 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Power double click (see hasPowerDoubleClick()); Ignore disables the
   // single-click delay.
   uint8_t doublePwrBtn = defaultDoublePwrBtn();
+  uint8_t powerSettingsShown = 0;
+  static constexpr uint8_t VERSE_LISTS = 6;
+  static constexpr size_t VERSE_LIST_NAME_BYTES = 25;
+  char verseListNames[VERSE_LISTS][VERSE_LIST_NAME_BYTES] = {};
   uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Home);
   uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
   uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::ReaderMenu);
   // EPUB reading orientation settings
   // 0 = portrait (default), 1 = landscape clockwise, 2 = inverted, 3 = landscape counter-clockwise
   uint8_t orientation = PORTRAIT;
-  uint8_t lastLandscape = LANDSCAPE_CCW;
   // Button layouts (front layout retained for migration only)
   uint8_t frontButtonLayout = BACK_CONFIRM_LEFT_RIGHT;
   uint8_t sideButtonLayout = PREV_NEXT;

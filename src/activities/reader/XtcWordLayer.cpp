@@ -197,8 +197,7 @@ bool XtcWordLayer::findPage(const uint8_t viewIndex, const uint8_t chapter, cons
   return true;
 }
 
-bool XtcWordLayer::findScreen(const uint8_t viewIndex, const uint16_t mushafPage, const uint32_t key,
-                              uint32_t& page) {
+bool XtcWordLayer::findScreen(const uint8_t viewIndex, const uint16_t mushafPage, const uint32_t key, uint32_t& page) {
   if (viewIndex >= viewCount) return false;
   HalFile file;
   if (!Storage.openFileForRead("WBW", path, file)) return false;
@@ -291,6 +290,14 @@ bool MushafVerses::open(const std::string& bookPath) {
   if (file.read(raw, sizeof(raw)) != static_cast<int>(sizeof(raw))) return false;
   for (uint8_t i = 0; i < CHAPTERS; i++) counts[i] = readU16(raw + i * 2);
   line = header[5];
+  uint32_t total = 0;
+  for (const uint16_t count : counts) total += count;
+  uint8_t end[4];
+  heads = 0;
+  if (file.seek(8 + CHAPTERS * 2 + total * 4) && file.read(end, sizeof(end)) == static_cast<int>(sizeof(end)) &&
+      file.seek(readU32(end)) && file.read(header, 4) == 4 && memcmp(header, "XHDS", 4) == 0) {
+    heads = readU32(end) + 4;
+  }
   ready = true;
   return true;
 }
@@ -301,9 +308,18 @@ bool MushafVerses::begin(HalFile& file, const uint8_t chapter, const uint16_t ve
   if (!ready || chapter < 1 || chapter > CHAPTERS || verse == 0 || verse > counts[chapter - 1]) return false;
   uint32_t index = verse - 1;
   for (uint8_t i = 0; i + 1 < chapter; i++) index += counts[i];
+  return beginAt(file, 8 + CHAPTERS * 2 + index * 4, advances, count);
+}
+
+bool MushafVerses::beginHead(HalFile& file, const uint8_t head, uint16_t* advances, uint8_t& count) const {
+  count = 0;
+  return ready && heads != 0 && head <= CHAPTERS && beginAt(file, heads + head * 4, advances, count);
+}
+
+bool MushafVerses::beginAt(HalFile& file, const uint32_t entry, uint16_t* advances, uint8_t& count) const {
   if (!Storage.openFileForRead("VRS", path, file)) return false;
   uint8_t offset[4];
-  if (!file.seek(8 + CHAPTERS * 2 + index * 4) || file.read(offset, sizeof(offset)) != static_cast<int>(sizeof(offset))) {
+  if (!file.seek(entry) || file.read(offset, sizeof(offset)) != static_cast<int>(sizeof(offset))) {
     return false;
   }
   const int glyphs = file.seek(readU32(offset)) ? file.read() : -1;

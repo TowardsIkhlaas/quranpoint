@@ -209,6 +209,8 @@ static void silentRestartTo(const uint32_t target, const char* targetName) {
   ESP.restart();
 }
 
+bool sleepInProgress() { return deepSleepInProgress; }
+
 void silentRestart() { silentRestartTo(SILENT_REBOOT_TARGET_HOME, "home"); }
 
 void silentRestartToReader() { silentRestartTo(SILENT_REBOOT_TARGET_READER, "reader"); }
@@ -1305,19 +1307,22 @@ void loop() {
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
     toggleFrontlight();
   }
-  if (mappedInputManager.powerUnassignedClick() && activityManager.isHomeOrReaderOnTop()) {
+  if (mappedInputManager.powerUnassignedClick() && !SETTINGS.powerSettingsShown &&
+      SETTINGS.shortPwrBtn == CrossPointSettings::IGNORE && SETTINGS.doublePwrBtn == CrossPointSettings::IGNORE &&
+      activityManager.isHomeOrReaderOnTop()) {
+    SETTINGS.powerSettingsShown = 1;
+    SETTINGS.saveToFile();
     activityManager.goToPowerButtonSettings();
   }
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::Rotate ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PWR_ROTATE &&
        mappedInputManager.wasPowerSingleClick())) {
-    const bool landscape = SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ||
-                           SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW;
-    if (landscape) {
-      SETTINGS.lastLandscape = SETTINGS.orientation;
+    if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW) {
+      SETTINGS.orientation = CrossPointSettings::LANDSCAPE_CW;
+    } else if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW) {
       SETTINGS.orientation = CrossPointSettings::PORTRAIT;
     } else {
-      SETTINGS.orientation = SETTINGS.lastLandscape;
+      SETTINGS.orientation = CrossPointSettings::LANDSCAPE_CCW;
     }
     SETTINGS.saveToFile();
     activityManager.requestUpdate();

@@ -20,16 +20,7 @@ using namespace mushaficons;
 namespace {
 using Button = MappedInputManager::Button;
 
-enum Option : uint8_t {
-  OptTranslation,
-  OptMemorize,
-  OptGoTo,
-  OptTag,
-  OptSaved,
-  OptLayout,
-  OptMarker,
-  OPTION_ROWS
-};
+enum Option : uint8_t { OptTranslation, OptMemorize, OptGoTo, OptTag, OptSaved, OptLayout, OptMarker, OPTION_ROWS };
 constexpr int WORD_MENU_TAGS = 3;
 constexpr int WORD_MENU_ROWS = WORD_MENU_TAGS + 5;
 constexpr int TAG_ROWS = 5;
@@ -44,8 +35,24 @@ constexpr uint8_t VIEW_WORDS = 3;
 constexpr int ROW_HEIGHT = 38;
 constexpr int TITLE_HEIGHT = 40;
 constexpr int FLOATING_STRIP_HEIGHT = 64;
+constexpr int SPINE_WIDTH = 16;
+constexpr int SPINE_GAP = 3;
+constexpr int HEAD_HEIGHT = 60;
+
+void toPanel(const GfxRenderer::Orientation orientation, const int x, const int y, const int panelWidth,
+             const int panelHeight, int& panelX, int& panelY) {
+  panelX = x;
+  panelY = y;
+  if (orientation == GfxRenderer::Orientation::Portrait) {
+    panelX = y;
+    panelY = panelHeight - 1 - x;
+  } else if (orientation == GfxRenderer::Orientation::LandscapeClockwise) {
+    panelX = panelWidth - 1 - x;
+    panelY = panelHeight - 1 - y;
+  }
+}
 constexpr uint8_t GROUP_TAGS[TAG_ROWS] = {MushafMarks::Bookmark, MushafMarks::Mistake, MushafMarks::Unsure,
-                                            MushafMarks::Review, MushafMarks::Favourite};
+                                          MushafMarks::Review, MushafMarks::Favourite};
 
 void drawTagIcon(const GfxRenderer& renderer, const uint8_t tag, const int cx, const int cy, const int r,
                  const bool ink) {
@@ -104,8 +111,8 @@ bool XtcReaderActivity::leftHand() const { return SETTINGS.orientation == CrossP
 
 bool XtcReaderActivity::popupMode() const {
   return uiMode == UiMode::Options || uiMode == UiMode::WordMenu || uiMode == UiMode::GoTo ||
-         uiMode == UiMode::Markers || uiMode == UiMode::Lists ||
-         uiMode == UiMode::ReviewMenu || uiMode == UiMode::PageEntry || uiMode == UiMode::ExitAsk;
+         uiMode == UiMode::Markers || uiMode == UiMode::Lists || uiMode == UiMode::ReviewMenu ||
+         uiMode == UiMode::PageEntry || uiMode == UiMode::ExitAsk;
 }
 
 bool XtcReaderActivity::fullListMode() const {
@@ -125,6 +132,7 @@ void XtcReaderActivity::applyLayout() {
     switchView(VIEW_LANDSCAPE);
   }
   syncedOrientation = SETTINGS.orientation;
+  if (verseView) setVerse(verseChapter, verseVerse);
 }
 
 uint8_t XtcReaderActivity::groupOfRow(const int row) const {
@@ -184,6 +192,14 @@ bool XtcReaderActivity::handleUiInput() {
     return true;
   }
 
+  if (!active && SETTINGS.longPressMenuFunction == CrossPointSettings::LP_MENU_BOOKMARK &&
+      mappedInput.wasLongPressed(Button::Confirm, ReaderUtils::BOOKMARK_HOLD_MS)) {
+    uiActive.store(true, std::memory_order_release);
+    pushUiEvent(EvMarker);
+    requestUpdate();
+    return true;
+  }
+
   UiEvent event = EvBack;
   bool pushed = true;
   if (active && mappedInput.wasReleased(Button::Back)) {
@@ -214,12 +230,13 @@ void XtcReaderActivity::processUiEvents() {
   if (syncedOrientation == UINT8_MAX) {
     syncedOrientation = SETTINGS.orientation;
     syncView();
+    if (verseView) setVerse(verseChapter, verseVerse);
   } else if (syncedOrientation != SETTINGS.orientation) {
-    if (verseView) closeVerse();
     applyLayout();
     cleanNext = true;
   }
-  const bool wasFull = fullListMode() || verseView;
+  const bool wasList = fullListMode();
+  const bool wasVerse = verseView;
   uint8_t tail = eventTail.load(std::memory_order_relaxed);
   while (tail != eventHead.load(std::memory_order_acquire)) {
     const auto event = static_cast<UiEvent>(events[tail % EVENT_SLOTS]);
@@ -231,9 +248,11 @@ void XtcReaderActivity::processUiEvents() {
   if (needsWord && (!words.loadPage(currentPage) || words.wordCount() == 0)) {
     uiMode = UiMode::Reading;
   }
-  if (wasFull && !fullListMode() && !verseView) cleanNext = true;
-  uiActive.store(uiMode != UiMode::Reading || tail != eventHead.load(std::memory_order_acquire),
-                 std::memory_order_release);
+  if ((wasList && !fullListMode()) || (wasVerse && !verseView)) cleanNext = true;
+  if (uiMode == UiMode::Reading && !verseView) verseReturn = false;
+  uiActive.store(
+      uiMode != UiMode::Reading || (verseView && versePeek) || tail != eventHead.load(std::memory_order_acquire),
+      std::memory_order_release);
 }
 
 bool XtcReaderActivity::selectedWord(XtcWordLayer::Word& word) const {
@@ -375,6 +394,12 @@ void XtcReaderActivity::stepList(const int step, const int count) {
 }
 
 void XtcReaderActivity::jumpToVerse(const uint8_t chapter, const uint16_t verse) {
+  if (verseView) {
+    versePeek = false;
+    setVerse(chapter, verse);
+    uiMode = UiMode::Reading;
+    return;
+  }
   uint32_t page = 0;
   if (!words.findPage(words.viewOf(currentPage), chapter, verse, 1, page)) return;
   currentPage = page;
@@ -382,12 +407,15 @@ void XtcReaderActivity::jumpToVerse(const uint8_t chapter, const uint16_t verse)
 }
 
 void XtcReaderActivity::updateState() {
-  if (!words.available() || verseView || words.loadedPage() != currentPage) return;
+  if (!words.available() || (verseView && versePeek)) return;
+  if (verseView && !words.loadPage(currentPage)) return;
+  if (words.loadedPage() != currentPage) return;
   const auto& info = words.pageInfo();
   if (info.mushafPage == 0) return;
-  if (statePage == info.mushafPage && stateChapter == info.chapter) return;
+  const uint8_t chapter = verseView ? verseChapter : info.chapter;
+  if (statePage == info.mushafPage && stateChapter == chapter) return;
   statePage = info.mushafPage;
-  stateChapter = info.chapter;
+  stateChapter = chapter;
   state.lastScreen = currentPage;
   fillPlace(state.last);
   state.rollDay();
@@ -405,41 +433,69 @@ void XtcReaderActivity::fillPlace(MushafState::Place& place) const {
     place.chapter = word.chapter;
     place.verse = word.verse;
   }
+  if (verseView) {
+    place.chapter = verseChapter;
+    place.verse = verseVerse;
+  }
   const char* name = chapterName(place.chapter);
   const char* dot = strstr(name, ". ");
   snprintf(place.surah, sizeof(place.surah), "%s", dot ? dot + 2 : name);
 }
 
-void XtcReaderActivity::openVerse(const uint8_t chapter, const uint16_t verse) {
+uint32_t XtcReaderActivity::verseKey() const {
+  if (!(verseView && !versePeek) && !verseReturn) return 0;
+  return static_cast<uint32_t>(verseChapter) << 16 | verseVerse;
+}
+
+void XtcReaderActivity::setVerse(const uint8_t chapter, const uint16_t verse) {
   verseChapter = chapter;
   verseVerse = verse;
   versePart = 0;
   verseParts = 1;
-  verseView = true;
+  uint32_t page = 0;
+  if (words.findPage(words.viewOf(currentPage), chapter, verse, 1, page)) currentPage = page;
 }
 
-void XtcReaderActivity::stepVerse(const int step) {
-  if (!translation.available()) return;
+uint16_t XtcReaderActivity::verseCount(const uint8_t chapter) const {
+  return translation.available() ? translation.verseCount(chapter) : verses.verseCount(chapter);
+}
+
+bool XtcReaderActivity::stepVerse(const int step) {
+  if (!translation.available() && !verses.available()) return false;
   int chapter = verseChapter;
   int verse = static_cast<int>(verseVerse) + step;
   if (verse < 1) {
-    if (chapter <= 1) return;
+    if (chapter <= 1) return false;
     chapter--;
-    verse = translation.verseCount(static_cast<uint8_t>(chapter));
-  } else if (verse > translation.verseCount(static_cast<uint8_t>(chapter))) {
-    if (chapter >= MushafTranslation::CHAPTERS) return;
+    verse = verseCount(static_cast<uint8_t>(chapter));
+  } else if (verse > verseCount(static_cast<uint8_t>(chapter))) {
+    if (chapter >= MushafTranslation::CHAPTERS) return false;
     chapter++;
     verse = 1;
   }
-  verseChapter = static_cast<uint8_t>(chapter);
-  verseVerse = static_cast<uint16_t>(verse);
-  versePart = 0;
+  setVerse(static_cast<uint8_t>(chapter), static_cast<uint16_t>(verse));
+  return true;
 }
 
-void XtcReaderActivity::closeVerse() {
-  uint32_t page = 0;
-  if (words.findPage(words.viewOf(currentPage), verseChapter, verseVerse, 1, page)) currentPage = page;
+void XtcReaderActivity::leaveVerse() {
   verseView = false;
+  versePeek = false;
+}
+
+void XtcReaderActivity::resumeVerse() {
+  verseReturn = false;
+  verseView = true;
+  versePeek = false;
+  setVerse(verseChapter, verseVerse);
+}
+
+void XtcReaderActivity::selectVerseWord() {
+  setVerse(verseChapter, verseVerse);
+  wordIndex = 0;
+  if (words.loadPage(currentPage)) {
+    wordIndex = static_cast<uint16_t>(std::max(words.findWord(verseChapter, verseVerse, 1), 0));
+  }
+  wordPage = currentPage;
 }
 
 void XtcReaderActivity::stepReveal(const int step, const bool wholeVerse) {
@@ -518,7 +574,6 @@ void XtcReaderActivity::startReview() {
 
 void XtcReaderActivity::activateListRow() {
   XtcWordLayer::Word word;
-  if (uiMode == UiMode::Options && verseView && listSelected != OptTranslation) closeVerse();
   const bool loaded = words.loadPage(currentPage);
   const auto view = currentView();
   const auto info = words.pageInfo();
@@ -527,15 +582,17 @@ void XtcReaderActivity::activateListRow() {
       switch (listSelected) {
         case OptTranslation:
           if (verseView) {
-            closeVerse();
+            leaveVerse();
             switchView(landscapeSetting() ? VIEW_LANDSCAPE : VIEW_PORTRAIT);
           } else if (view.gloss()) {
-            if (loaded && words.getWord(0, word)) openVerse(word.chapter, word.verse);
+            if (loaded && words.getWord(0, word)) {
+              hideMode = false;
+              verseView = true;
+              setVerse(word.chapter, word.verse);
+            }
           } else {
             if (!landscapeSetting()) {
-              SETTINGS.orientation = SETTINGS.lastLandscape == CrossPointSettings::LANDSCAPE_CW
-                                         ? CrossPointSettings::LANDSCAPE_CW
-                                         : CrossPointSettings::LANDSCAPE_CCW;
+              SETTINGS.orientation = CrossPointSettings::LANDSCAPE_CCW;
               SETTINGS.saveToFile();
               syncedOrientation = SETTINGS.orientation;
             }
@@ -543,7 +600,8 @@ void XtcReaderActivity::activateListRow() {
           }
           break;
         case OptMemorize:
-          hideMode = !hideMode;
+          hideMode = verseView || !hideMode;
+          leaveVerse();
           revealCount = 0;
           revealPage = currentPage;
           uiMode = UiMode::Reading;
@@ -553,7 +611,12 @@ void XtcReaderActivity::activateListRow() {
           listSelected = 0;
           break;
         case OptTag:
-          if (loaded && words.wordCount() > 0) {
+          if (verseView) {
+            verseReturn = !versePeek;
+            leaveVerse();
+            selectVerseWord();
+            uiMode = UiMode::Select;
+          } else if (loaded && words.wordCount() > 0) {
             if (hideMode && revealPage == currentPage) {
               wordIndex = revealCount > 0 ? static_cast<uint16_t>(revealCount - 1) : 0;
             } else if (wordPage != currentPage || wordIndex >= words.wordCount()) {
@@ -581,6 +644,7 @@ void XtcReaderActivity::activateListRow() {
           break;
         default:
           uiMode = UiMode::Markers;
+          markersFromHold = false;
           listSelected = 0;
           break;
       }
@@ -635,8 +699,16 @@ void XtcReaderActivity::activateListRow() {
       if (!loaded || !selectedWord(word)) {
         uiMode = UiMode::Select;
       } else if (listSelected == 0) {
-        openVerse(word.chapter, word.verse);
+        verseChapter = word.chapter;
+        verseVerse = word.verse;
         uiMode = UiMode::Reading;
+        if (verseReturn) {
+          resumeVerse();
+        } else {
+          versePart = 0;
+          verseView = true;
+          versePeek = true;
+        }
       } else if (listSelected == 1) {
         marks.toggleBookmark(word.chapter, word.verse);
         uiMode = UiMode::Select;
@@ -671,6 +743,7 @@ void XtcReaderActivity::activateListRow() {
           break;
         }
       }
+      if (uiMode == UiMode::Groups && verseReturn) resumeVerse();
       listSelected = 0;
       listTop = 0;
       break;
@@ -678,6 +751,10 @@ void XtcReaderActivity::activateListRow() {
     case UiMode::Groups:
       if (listSelected == 0) {
         startReview();
+        if (uiMode == UiMode::Review && verseView) {
+          verseReturn = !versePeek;
+          leaveVerse();
+        }
       } else if (marks.countFor(groupOfRow(listSelected)) > 0) {
         listGroup = groupOfRow(listSelected);
         uiMode = UiMode::Items;
@@ -691,6 +768,10 @@ void XtcReaderActivity::activateListRow() {
       const uint8_t position = entry->position >= MushafMarks::LIST_POSITION ? 0 : entry->position;
       const uint8_t chapter = entry->chapter;
       const uint16_t verse = entry->verse;
+      if (verseView) {
+        jumpToVerse(chapter, verse);
+        break;
+      }
       uint32_t page = 0;
       if (!words.findPage(words.viewOf(currentPage), chapter, verse, position, page)) break;
       currentPage = page;
@@ -706,6 +787,10 @@ void XtcReaderActivity::activateListRow() {
     case UiMode::Surahs: {
       const auto& chapters = xtc->getChapters();
       if (listSelected < 0 || listSelected >= static_cast<int>(chapters.size())) break;
+      if (verseView) {
+        jumpToVerse(static_cast<uint8_t>(listSelected + 1), 1);
+        break;
+      }
       const uint32_t portraitPage = chapters[listSelected].startPage;
       uint32_t page = portraitPage;
       const uint32_t key = (static_cast<uint32_t>(listSelected + 1) << 24) | (1u << 8) | 1u;
@@ -740,9 +825,24 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
     return;
   }
 
+  if (event == EvMarker) {
+    uiMode = UiMode::Markers;
+    markersFromHold = true;
+    listSelected = openedMarker >= 0 ? openedMarker : 0;
+    listTop = 0;
+    return;
+  }
+
   if (uiMode == UiMode::Reading && verseView) {
     if (event == EvBack) {
-      closeVerse();
+      if (!versePeek) return;
+      leaveVerse();
+      XtcWordLayer::Word word;
+      if (wordPage != currentPage || !words.loadPage(currentPage) || !words.getWord(wordIndex, word) ||
+          word.chapter != verseChapter || word.verse != verseVerse) {
+        selectVerseWord();
+      }
+      uiMode = UiMode::Select;
     } else if (event == EvOk) {
       uiMode = UiMode::Options;
       listSelected = 0;
@@ -754,10 +854,10 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
         stepVerse(1);
       }
     } else if (front < 0) {
-      if (versePart > 0) {
+      if (versePart > 0 && versePart != UINT8_MAX) {
         versePart--;
-      } else {
-        stepVerse(-1);
+      } else if (stepVerse(-1)) {
+        versePart = UINT8_MAX;
       }
     } else if (side != 0) {
       stepVerse(side);
@@ -781,6 +881,12 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
   if (uiMode == UiMode::Select) {
     if (event == EvBack) {
       uiMode = UiMode::Reading;
+      XtcWordLayer::Word word;
+      if (verseReturn && words.loadPage(currentPage) && words.getWord(wordIndex, word)) {
+        verseChapter = word.chapter;
+        verseVerse = word.verse;
+        resumeVerse();
+      }
     } else if (event == EvOk) {
       uiMode = UiMode::WordMenu;
       listSelected = 0;
@@ -796,6 +902,7 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
   if (uiMode == UiMode::Review) {
     if (event == EvBack) {
       uiMode = UiMode::Groups;
+      if (verseReturn) resumeVerse();
       listSelected = 0;
       listTop = 0;
     } else if (event == EvOk) {
@@ -830,6 +937,11 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
         if (words.findScreen(words.viewOf(currentPage), static_cast<uint16_t>(target), 0, page)) {
           currentPage = page;
           uiMode = UiMode::Reading;
+          XtcWordLayer::Word word;
+          if (verseView && words.loadPage(currentPage) && words.getWord(0, word)) {
+            versePeek = false;
+            setVerse(word.chapter, word.verse);
+          }
         }
       }
     } else if (front != 0) {
@@ -879,7 +991,11 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
         backToOptions(OptGoTo);
         break;
       case UiMode::Markers:
-        backToOptions(OptMarker);
+        if (markersFromHold) {
+          uiMode = UiMode::Reading;
+        } else {
+          backToOptions(OptMarker);
+        }
         break;
       case UiMode::ExitAsk:
         exitNow.store(true, std::memory_order_release);
@@ -1097,7 +1213,8 @@ void XtcReaderActivity::hideWords(const int originX, const uint16_t from, const 
     if (!words.getWord(i, word)) break;
     const int x = word.x + originX;
     renderer.fillRect(x - 1, word.y, word.width + 2, word.height, false);
-    if (word.width > 14) renderer.drawLine(x + 5, word.y + word.height - 6, x + word.width - 5, word.y + word.height - 6);
+    if (word.width > 14)
+      renderer.drawLine(x + 5, word.y + word.height - 6, x + word.width - 5, word.y + word.height - 6);
   }
 }
 
@@ -1114,15 +1231,9 @@ void XtcReaderActivity::invertTagged(const int originX) {
     if (marks.tagOf(word.chapter, word.verse, word.position) == MushafMarks::None) continue;
     for (int y = word.y; y < word.y + word.height; y++) {
       for (int x = word.x - 1 + originX; x <= word.x + word.width + originX; x++) {
-        int panelX = x;
-        int panelY = y;
-        if (orientation == GfxRenderer::Orientation::Portrait) {
-          panelX = y;
-          panelY = panelHeight - 1 - x;
-        } else if (orientation == GfxRenderer::Orientation::LandscapeClockwise) {
-          panelX = panelWidth - 1 - x;
-          panelY = panelHeight - 1 - y;
-        }
+        int panelX = 0;
+        int panelY = 0;
+        toPanel(orientation, x, y, panelWidth, panelHeight, panelX, panelY);
         if (panelX < 0 || panelY < 0 || panelX >= panelWidth || panelY >= panelHeight) continue;
         frame[panelY * rowBytes + panelX / 8] ^= static_cast<uint8_t>(0x80u >> (panelX & 7));
       }
@@ -1158,7 +1269,8 @@ void XtcReaderActivity::hintIcons(uint8_t icons[4]) const {
   } else if (uiMode == UiMode::Review) {
     forward = IconLeft;
     backward = IconRight;
-  } else if (verseView) {
+  } else if (uiMode == UiMode::Reading) {
+    if (!versePeek) icons[0] = IconHome;
     icons[1] = IconMenu;
     if (versePart + 1 >= verseParts) forward = IconLeft;
     if (versePart == 0) backward = IconRight;
@@ -1301,11 +1413,13 @@ void XtcReaderActivity::drawSelection(const XtcWordLayer::Word& word, const int 
   renderer.drawText(NOTOSANS_14_FONT_ID, padding, textY, fitted.c_str(), true, EpdFontFamily::BOLD);
 }
 
-void XtcReaderActivity::drawPopup(const XtcWordLayer::Word* anchor, const int left, const int right,
-                                  const int bottom) {
+void XtcReaderActivity::drawPopup(const XtcWordLayer::Word* anchor, const int left, const int right, const int bottom) {
   const int count = listCount();
   const int width = std::min(340, right - left - 24);
-  const int titleHeight = uiMode == UiMode::ExitAsk ? ROW_HEIGHT : 0;
+  const char* title = uiMode == UiMode::ExitAsk   ? "Move a marker here?"
+                      : uiMode == UiMode::Markers ? "Place marker"
+                                                  : nullptr;
+  const int titleHeight = title ? ROW_HEIGHT : 0;
   const int height = count * ROW_HEIGHT + 8 + titleHeight;
   int x = left + (right - left - width) / 2;
   if (anchor) {
@@ -1319,9 +1433,8 @@ void XtcReaderActivity::drawPopup(const XtcWordLayer::Word* anchor, const int le
   renderer.drawRect(x, y, width, height, 2, true);
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   if (titleHeight) {
-    renderer.drawText(UI_12_FONT_ID, x + 16, y + 4 + (ROW_HEIGHT - lineHeight) / 2, "Move a marker here?", true,
-                      EpdFontFamily::BOLD);
-    renderer.drawLine(x, y + titleHeight + 1, x + width - 1, y + titleHeight + 1, true);
+    renderer.drawText(UI_12_FONT_ID, x + 16, y + 4 + (ROW_HEIGHT - lineHeight) / 2, title, true, EpdFontFamily::BOLD);
+    renderer.drawLine(x + 4, y + titleHeight + 1, x + width - 5, y + titleHeight + 1, true);
   }
   char label[96];
   char detail[48];
@@ -1419,6 +1532,41 @@ void XtcReaderActivity::drawPageEntry(const int left, const int right, const int
   }
 }
 
+void XtcReaderActivity::drawSpine(const int left, const int right, const int bottom) {
+  const uint16_t page = words.pageInfo().mushafPage;
+  if (page == 0) return;
+  const bool spineOnLeft = page % 2 == 1;
+  const uint8_t* frame = renderer.getFrameBuffer();
+  const int panelWidth = xtc->getPageHeight();
+  const int panelHeight = xtc->getPageWidth();
+  const auto orientation = renderer.getOrientation();
+  const auto column = [&](const int i) { return spineOnLeft ? left + i : right - 1 - i; };
+  const auto clearWidth = [&](const int y) {
+    if (y >= bottom) return SPINE_WIDTH + SPINE_GAP;
+    for (int i = 0; i < SPINE_WIDTH + SPINE_GAP; i++) {
+      int panelX = 0;
+      int panelY = 0;
+      toPanel(orientation, column(i), y, panelWidth, panelHeight, panelX, panelY);
+      if (!(frame[panelY * (panelWidth / 8) + panelX / 8] & (0x80u >> (panelX & 7)))) return i;
+    }
+    return SPINE_WIDTH + SPINE_GAP;
+  };
+
+  constexpr int rows = 2 * SPINE_GAP + 1;
+  int clear[rows];
+  std::fill(clear, clear + rows, SPINE_WIDTH + SPINE_GAP);
+  for (int y = 0; y < SPINE_GAP; y++) clear[y] = clearWidth(y);
+  for (int y = 0; y < bottom; y++) {
+    clear[(y + SPINE_GAP) % rows] = clearWidth(y + SPINE_GAP);
+    const int width = *std::min_element(clear, clear + rows) - SPINE_GAP;
+    for (int i = 0; i < width; i++) {
+      const int x = column(i);
+      const bool dark = i < 3 || (i < 9 ? (x + y) % 2 == 0 : x % 2 == 0 && y % 2 == 0 && (x / 2 + y / 2) % 2 == 0);
+      if (dark) renderer.drawPixel(x, y, true);
+    }
+  }
+}
+
 void XtcReaderActivity::drawMushafUi() {
   const auto view = currentView();
   const bool landscape = view.landscape();
@@ -1443,6 +1591,7 @@ void XtcReaderActivity::drawMushafUi() {
   if (fullListMode()) {
     drawList(left, right, bottom);
   } else {
+    drawSpine(left, right, bottom);
     invertTagged(left);
     if (hideMode && !review) {
       if (revealPage != currentPage) {
@@ -1516,6 +1665,9 @@ void XtcReaderActivity::renderVerse() {
     pen -= advances[i];
   }
 
+  const bool surahStart = verseVerse == 1;
+  const bool basmala = surahStart && verses.hasHeads() && verseChapter != 1 && verseChapter != 9;
+  const int headHeight = surahStart ? HEAD_HEIGHT + 8 + (basmala ? rowHeight : 0) : 0;
   const int items = arabicRows + lineCount;
   int partFirst = 0;
   int partLast = 0;
@@ -1524,7 +1676,7 @@ void XtcReaderActivity::renderVerse() {
     int item = 0;
     do {
       const int first = item;
-      int y = topMargin;
+      int y = topMargin + (first == 0 ? headHeight : 0);
       while (item < items) {
         const int extra = item == arabicRows && item > first ? ruleGap : 0;
         const int height = item < arabicRows ? rowHeight : lineHeight;
@@ -1546,6 +1698,62 @@ void XtcReaderActivity::renderVerse() {
     paginate();
   }
 
+  const auto blit = [&](HalFile& source, const MushafVerses::Glyph& glyph, const int originX, const int originY) {
+    uint8_t chunk[128];
+    int remaining = glyph.bytes;
+    int x = 0;
+    int y = 0;
+    bool black = false;
+    while (remaining > 0) {
+      const int got = source.read(chunk, std::min<int>(remaining, sizeof(chunk)));
+      if (got <= 0) return false;
+      remaining -= got;
+      for (int k = 0; k < got; k++) {
+        for (int run = chunk[k]; run > 0; run--) {
+          if (black && originY + y >= 0 && originY + y < bottom) renderer.drawPixel(originX + x, originY + y, true);
+          if (++x == glyph.width) {
+            x = 0;
+            y++;
+          }
+        }
+        if (chunk[k] != 255) black = !black;
+      }
+    }
+    return true;
+  };
+
+  const int partTop = topMargin + (partFirst == 0 ? headHeight : 0);
+  if (partFirst == 0 && surahStart) {
+    renderer.drawRoundedRect(left + padding, topMargin, right - left - 2 * padding, HEAD_HEIGHT, 2, 16, true);
+    renderer.drawRoundedRect(left + padding + 5, topMargin + 5, right - left - 2 * padding - 10, HEAD_HEIGHT - 10, 1,
+                             12, true);
+    const auto centred = [&](const uint8_t head, const int y) {
+      HalFile headFile;
+      uint16_t headAdvances[255];
+      uint8_t count = 0;
+      if (!verses.beginHead(headFile, head, headAdvances, count)) return;
+      int total = 0;
+      for (int i = 0; i < count; i++) total += headAdvances[i];
+      int headPen = (left + right) * 4 + total / 2;
+      MushafVerses::Glyph glyph;
+      for (int i = 0; i < count; i++) {
+        headPen -= headAdvances[i];
+        if (!MushafVerses::glyph(headFile, glyph)) return;
+        if (!blit(headFile, glyph, (headPen + 4) / 8 + glyph.left, y + glyph.top)) return;
+      }
+    };
+    const char* name = chapterName(verseChapter);
+    const int nameY = topMargin + (HEAD_HEIGHT - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+    if (verses.hasHeads()) {
+      centred(verseChapter, topMargin + (HEAD_HEIGHT - rowHeight) / 2);
+      if (basmala) centred(0, topMargin + HEAD_HEIGHT + 8);
+      renderer.drawText(UI_10_FONT_ID, left + padding + 20, nameY, name);
+    } else {
+      renderer.drawText(UI_10_FONT_ID, left + (right - left - renderer.getTextWidth(UI_10_FONT_ID, name)) / 2, nameY,
+                        name);
+    }
+  }
+
   const int rowsEnd = std::min(partLast, arabicRows);
   int row = 0;
   int pen = penStart;
@@ -1562,41 +1770,29 @@ void XtcReaderActivity::renderVerse() {
       continue;
     }
     const int originX = (pen + 4) / 8 + glyph.left;
-    const int originY = topMargin + (row - partFirst) * rowHeight + glyph.top;
-    uint8_t chunk[128];
-    int remaining = glyph.bytes;
-    int x = 0;
-    int y = 0;
-    bool black = false;
-    while (remaining > 0) {
-      const int got = file.read(chunk, std::min<int>(remaining, sizeof(chunk)));
-      if (got <= 0) break;
-      remaining -= got;
-      for (int k = 0; k < got; k++) {
-        for (int run = chunk[k]; run > 0; run--) {
-          if (black && originY + y >= 0 && originY + y < bottom) renderer.drawPixel(originX + x, originY + y, true);
-          if (++x == glyph.width) {
-            x = 0;
-            y++;
-          }
-        }
-        if (chunk[k] != 255) black = !black;
-      }
-    }
-    if (remaining > 0) break;
+    const int originY = partTop + (row - partFirst) * rowHeight + glyph.top;
+    if (!blit(file, glyph, originX, originY)) break;
   }
   file.close();
 
   const int shownRows = std::max(rowsEnd - partFirst, 0);
   const int firstLine = std::max(partFirst, arabicRows) - arabicRows;
   const int shownLines = partLast - arabicRows - firstLine;
-  const int textTop = topMargin + shownRows * rowHeight + (shownRows > 0 ? ruleGap : 0);
+  const int textTop = partTop + shownRows * rowHeight + (shownRows > 0 ? ruleGap : 0);
   if (shownRows > 0 && shownLines > 0) {
     renderer.drawLine(left + padding, textTop - ruleGap / 2, right - padding - 1, textTop - ruleGap / 2, true);
   }
   for (int i = 0; i < shownLines; i++) {
     renderer.drawText(font, left + padding, textTop + i * lineHeight, lines[firstLine + i].c_str());
   }
+
+  const auto drawVersePopup = [&] {
+    if (uiMode == UiMode::PageEntry) {
+      drawPageEntry(left, right, bottom);
+    } else if (popupMode()) {
+      drawPopup(nullptr, left, right, bottom);
+    }
+  };
 
   char ref[24];
   snprintf(ref, sizeof(ref), "%u:%u", static_cast<unsigned>(verseChapter), static_cast<unsigned>(verseVerse));
@@ -1617,10 +1813,10 @@ void XtcReaderActivity::renderVerse() {
     for (int i = 0; i < dots; i++) drawDot(renderer, x + refWidth + 13 + i * 14, centerY + 1, i == versePart);
     drawBattery(renderer, right - 10, centerY + 1, powerManager.getBatteryPercentage());
     if (bookmarked) drawTagIcon(renderer, MushafMarks::Bookmark, right - 48, centerY + 1, 7, true);
-    if (popupMode()) drawPopup(nullptr, left, right, bottom);
+    drawVersePopup();
     drawHints(leftHand() ? 0 : right, hintWidth);
   } else if (height > 0) {
-    if (popupMode()) drawPopup(nullptr, left, right, bottom);
+    drawVersePopup();
     uint8_t icons[4];
     hintIcons(icons);
     for (int i = 0; i < 4; i++) drawIcon(renderer, icons[i], BUTTON_CENTERS[i], centerY);
@@ -1634,12 +1830,15 @@ void XtcReaderActivity::renderVerse() {
     if (bookmarked) drawTagIcon(renderer, MushafMarks::Bookmark, screenWidth - 42, centerY, 7, true);
   }
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-  markPageRendered();
+  const uint32_t shown = static_cast<uint32_t>(verseChapter) << 24 | static_cast<uint32_t>(verseVerse) << 8 | versePart;
+  const bool turned = shownVerse != shown;
+  shownVerse = shown;
+  shownPage = UINT32_MAX;
+  present(turned, versePart == 0);
 }
 
 void XtcReaderActivity::renderMushafPage() {
-  if (verseView) {
+  if (verseView && !fullListMode()) {
     renderVerse();
     return;
   }
@@ -1682,11 +1881,16 @@ void XtcReaderActivity::renderMushafPage() {
 
   const bool turned = shownPage != currentPage;
   shownPage = currentPage;
+  present(turned, pageStart);
+}
+
+void XtcReaderActivity::present(const bool turned, const bool pageStart) {
   const bool reading = uiMode == UiMode::Reading;
-  if (cleanNext || (reading && turned && pageStart && pagesUntilFullRefresh <= 1)) {
+  if (cleanNext || forcedRefreshPending || (reading && turned && pageStart && pagesUntilFullRefresh <= 1)) {
     renderer.displayBuffer(HalDisplay::HALF_REFRESH);
     pagesUntilFullRefresh = SETTINGS.getRefreshFrequency();
     cleanNext = false;
+    forcedRefreshPending = false;
   } else {
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     if (reading && turned && pagesUntilFullRefresh > 1) pagesUntilFullRefresh--;

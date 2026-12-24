@@ -275,6 +275,13 @@ class OptionPopup {
     // option buttons win inside the dialog and the guard absorbs the rest.
     frame.hit(dialogRect, ACTION_CHROME, 0, fui::InputTouch);
     fui::optionDialog(frame, dialogRect, props);
+    if (props.title && !props.headline && !props.message) {
+      const int dividerY = dialogRect.bottom() - props.padding.bottom - visibleCount * props.buttonHeight -
+                           (visibleCount - 1) * props.gap - props.gap - 1;
+      target.fill({fui::clampI16(dialogRect.x + props.padding.left), fui::clampI16(dividerY),
+                   fui::clampI16(dialogRect.width - props.padding.left - props.padding.right), 1},
+                  fui::Paint::solid(fui::Color::Black));
+    }
     if (visibleCount < count) {
       constexpr int16_t barWidth = 4;
       const int trackHeight = visibleCount * (props.buttonHeight + props.gap) - props.gap;

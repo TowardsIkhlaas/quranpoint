@@ -6,6 +6,7 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "util/AdhkarTimes.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -76,7 +77,10 @@ class HomeActivity final : public Activity {
   }
   bool mushafPresent = false;
   int homeRow = -1;
-  int homeRows(int8_t kinds[6]) const;
+  adhkar::Part adhkarPart = adhkar::PartNone;
+  static constexpr int HOME_ROWS = 7;
+  int homeRows(int8_t kinds[HOME_ROWS]) const;
+  const RecentBook* homeBook() const;
   void loopMushafHome();
   void renderMushafHome();
   void onRecentBookSelected(const std::string& path);

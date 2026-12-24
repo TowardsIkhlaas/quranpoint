@@ -35,6 +35,7 @@ class MushafMarks {
 
   static const char* tagName(uint8_t tag);
   static const char* listName(uint8_t list);
+  static const char* defaultListName(uint8_t list);
   static const char* groupName(uint8_t group);
   static uint16_t today();
 

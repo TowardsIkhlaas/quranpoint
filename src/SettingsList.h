@@ -168,32 +168,34 @@ inline SettingInfo buildDictionarySetting(const std::vector<DictionaryEntry>& di
   return s;
 }
 
+struct LongPressMenuOption {
+  StrId label;
+  uint8_t value;
+};
+
+inline constexpr LongPressMenuOption LONG_PRESS_MENU_OPTIONS[] = {
+    {StrId::STR_STATE_OFF, CrossPointSettings::LP_MENU_DISABLED},
+    {StrId::STR_BOOKMARK_OR_MARKER, CrossPointSettings::LP_MENU_BOOKMARK},
+    {StrId::STR_FOOTNOTES, CrossPointSettings::LP_MENU_FOOTNOTES}};
+
 inline std::vector<StrId> buildLongPressMenuValues() {
-  std::vector<StrId> values = {StrId::STR_KOSYNC, StrId::STR_DISABLED, StrId::STR_BOOKMARK_OPTION,
-                               StrId::STR_DICTIONARY};
-  values.reserve(CrossPointSettings::LONG_PRESS_MENU_FUNCTION_COUNT);
-  if (BoardConfig::hasHomeKey()) values.push_back(StrId::STR_READER_MENU);
-  values.push_back(StrId::STR_SAVE_CLIPPING);
-  values.push_back(StrId::STR_FOOTNOTES);
+  std::vector<StrId> values;
+  values.reserve(std::size(LONG_PRESS_MENU_OPTIONS));
+  for (const auto& option : LONG_PRESS_MENU_OPTIONS) values.push_back(option.label);
   return values;
 }
 
 inline uint8_t longPressMenuDisplayValue() {
-  const uint8_t raw = SETTINGS.longPressMenuFunction;
-  if (raw <= CrossPointSettings::LP_MENU_DICTIONARY) return raw;
-  if (raw == CrossPointSettings::LP_MENU_READER_MENU) {
-    return BoardConfig::hasHomeKey() ? CrossPointSettings::LP_MENU_READER_MENU : CrossPointSettings::LP_MENU_DISABLED;
+  for (size_t i = 0; i < std::size(LONG_PRESS_MENU_OPTIONS); i++) {
+    if (LONG_PRESS_MENU_OPTIONS[i].value == SETTINGS.longPressMenuFunction) return static_cast<uint8_t>(i);
   }
-  if (raw < CrossPointSettings::LONG_PRESS_MENU_FUNCTION_COUNT) return BoardConfig::hasHomeKey() ? raw : raw - 1;
-  return CrossPointSettings::LP_MENU_DISABLED;
+  return 0;
 }
 
 inline void setLongPressMenuFromDisplayValue(const uint8_t displayValue) {
-  if (displayValue <= CrossPointSettings::LP_MENU_DICTIONARY) {
-    SETTINGS.longPressMenuFunction = displayValue;
-  } else {
-    SETTINGS.longPressMenuFunction = BoardConfig::hasHomeKey() ? displayValue : displayValue + 1;
-  }
+  SETTINGS.longPressMenuFunction = displayValue < std::size(LONG_PRESS_MENU_OPTIONS)
+                                       ? LONG_PRESS_MENU_OPTIONS[displayValue].value
+                                       : CrossPointSettings::LP_MENU_DISABLED;
 }
 
 inline SettingInfo buildLongPressMenuSetting() {
@@ -209,17 +211,11 @@ struct ShortPowerButtonOption {
 // Menu order differs from the persisted enum order, so map by value.
 inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
   std::vector<ShortPowerButtonOption> options = {{StrId::STR_IGNORE, CrossPointSettings::IGNORE},
+                                                 {StrId::STR_ROTATE_SCREEN, CrossPointSettings::PWR_ROTATE},
                                                  {StrId::STR_SLEEP, CrossPointSettings::SLEEP},
-                                                 {StrId::STR_PAGE_TURN, CrossPointSettings::PAGE_TURN},
-                                                 {StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH},
-                                                 {StrId::STR_FOOTNOTES, CrossPointSettings::FOOTNOTES},
-                                                 {StrId::STR_ROTATE_SCREEN, CrossPointSettings::PWR_ROTATE}};
+                                                 {StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH}};
   options.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
-  if (BoardConfig::hasTouch()) {
-    options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});
-  } else {
-    options.push_back({StrId::STR_SAVE_CLIPPING, CrossPointSettings::CREATE_CLIPPING});
-  }
+  if (BoardConfig::hasTouch()) options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});
   // Touch boards without a home key have no button for these shortcuts; the
   // EEGO A4 offers them on the power button as well.
   if (BoardConfig::hasTouch() && (!BoardConfig::hasHomeKey() || BoardConfig::isEegoA4())) {

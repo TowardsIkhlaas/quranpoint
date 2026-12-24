@@ -293,7 +293,7 @@ XtcError XtcParser::readChapters() {
     return XtcError::OK;
   }
 
-  uint64_t chapterOffset = 0;
+  uint32_t chapterOffset = 0;
   if (!m_file.seek(0x30)) {
     return XtcError::READ_ERROR;
   }
@@ -362,12 +362,12 @@ XtcError XtcParser::readChapters() {
       endPage--;
     }
 
-    if (startPage >= m_header.pageCount) {
+    if (startPage >= getPageCount()) {
       continue;
     }
 
-    if (endPage >= m_header.pageCount) {
-      endPage = m_header.pageCount - 1;
+    if (endPage >= getPageCount()) {
+      endPage = getPageCount() - 1;
     }
 
     if (startPage > endPage) {

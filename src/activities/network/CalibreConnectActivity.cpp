@@ -10,6 +10,7 @@
 #include "WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/UpdateNotice.h"
 #include "util/TaskWatchdog.h"
 
 namespace {
@@ -56,6 +57,7 @@ void CalibreConnectActivity::onExit() {
   MDNS.end();
 
   if (WiFi.getMode() != WIFI_MODE_NULL) {
+    updatenotice::checkBeforeDisconnect(renderer);
     WiFi.disconnect(false);
     delay(30);
     silentRestart();

@@ -494,6 +494,8 @@ uint32_t Xtc::getPageCount() const {
   return parser->getPageCount();
 }
 
+bool Xtc::hasLandscapePages() const { return loaded && parser && parser->hasLandscapePages(); }
+
 uint16_t Xtc::getPageWidth() const {
   if (!loaded || !parser) {
     return 0;

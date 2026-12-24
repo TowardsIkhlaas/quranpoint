@@ -20,6 +20,7 @@ enum class SettingAction {
   CustomiseStatusBar,
   ClockSettings,
   City,
+  VerseLists,
   KOReaderSync,
   OPDSBrowser,
   Network,

@@ -17,8 +17,8 @@
 #include "AboutActivity.h"
 #include "BleSettingsActivity.h"
 #include "ButtonRemapActivity.h"
-#include "ClearCacheActivity.h"
 #include "CityPickerActivity.h"
+#include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
@@ -35,6 +35,7 @@
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
+#include "VerseListsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/reader/MushafMarks.h"
 #include "activities/util/IntervalSelectionActivity.h"
@@ -42,8 +43,9 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
-#include "util/SalahTimes.h"
+#include "network/UpdateNotice.h"
 #include "util/PluginEvents.h"
+#include "util/SalahTimes.h"
 
 namespace fui = freeink::ui;
 
@@ -71,12 +73,12 @@ SettingsSection sectionFor(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::libraryRecentOpenedOnly ||
       setting.valuePtr == &CrossPointSettings::removeReadBooksFromRecents ||
       setting.valuePtr == &CrossPointSettings::moveFinishedToReadFolder) {
-    return SettingsSection::Library;
+    return SettingsSection::Books;
   }
   if (setting.valuePtr == &CrossPointSettings::askMarkerOnExit) return SettingsSection::Quran;
   if (setting.valuePtr == &CrossPointSettings::sleepTimeoutMinutes) return SettingsSection::Display;
   if (setting.category == StrId::STR_CAT_DISPLAY) return SettingsSection::Display;
-  if (setting.category == StrId::STR_CAT_READER) return SettingsSection::Reader;
+  if (setting.category == StrId::STR_CAT_READER) return SettingsSection::Books;
   if (setting.category == StrId::STR_CAT_CONTROLS) return SettingsSection::Controls;
   if (setting.category == StrId::STR_CAT_SYSTEM) return SettingsSection::General;
   return SettingsSection::End;
@@ -111,7 +113,7 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
 }
 
 // Device-only action rows added per section, beyond the shared list.
-constexpr size_t EXTRA_ROWS_PER_SECTION = 8;
+constexpr size_t EXTRA_ROWS_PER_SECTION = 9;
 }  // namespace
 
 void SettingsActivity::rebuildSettings() {
@@ -122,7 +124,7 @@ void SettingsActivity::rebuildSettings() {
   // Rescan /dictionaries on every rebuild to pick up dictionaries copied to the
   // SD card since the last visit. Only the Reader section shows the row.
   std::vector<DictionaryEntry> dictionaries;
-  if (section == SettingsSection::Reader) DictionaryRegistry::discover(dictionaries);
+  if (section == SettingsSection::Books) DictionaryRegistry::discover(dictionaries);
 
   auto all = getSettingsList(&sdFontSystem.registry(), &dictionaries);
 
@@ -159,8 +161,8 @@ void SettingsActivity::rebuildSettings() {
     SettingInfo khatmah;
     khatmah.nameId = StrId::STR_KHATMAH;
     khatmah.type = SettingType::ENUM;
-    khatmah.enumStringValues = {"Off",           "2 pages a day",  "5 pages a day",
-                                "10 pages a day", "20 pages a day", "40 pages a day"};
+    khatmah.enumStringValues = {"Off",           "2 pages a day", "5 pages a day", "10 pages a day", "20 pages a day",
+                                "40 pages a day"};
     khatmah.valueGetter = []() -> uint8_t {
       MushafState state;
       state.load();
@@ -193,7 +195,7 @@ void SettingsActivity::rebuildSettings() {
       marks.setOptions(value ? options | MushafMarks::SCHEDULE_OFF : options);
     };
     settings.push_back(std::move(schedule));
-    settings.push_back(layoutSetting());
+    addAction(section, StrId::STR_VERSE_LISTS, SettingAction::VerseLists);
 
     const auto salahSetting = [](const StrId name, std::vector<std::string> values, uint8_t salah::Store::* field) {
       SettingInfo s;
@@ -225,8 +227,8 @@ void SettingsActivity::rebuildSettings() {
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
-  addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
-  addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
+  addAction(SettingsSection::Books, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
+  addAction(SettingsSection::Books, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (section == SettingsSection::Controls) {
     // Remapping assigns four roles to four distinct physical front keys.
     const bool canRemapFront = !BoardConfig::hasTouch() && BoardConfig::hasHorizontalKeys();
@@ -284,17 +286,15 @@ void SettingsActivity::rebuildSettings() {
   if (halClock.isAvailable()) {
     addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings);
   }
-  addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
-  addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
+  addAction(SettingsSection::Books, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
+  addAction(SettingsSection::Books, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
 
-  addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
+  addAction(SettingsSection::Books, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
 
   addAction(SettingsSection::Network, StrId::STR_WIFI_NETWORKS, SettingAction::Network);
   if (bleturner::status().compiledIn) {
     addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
   }
-  addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
-  addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
   addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
 
   // OTA fetches this board's own release asset (see OtaUpdater); boards whose
@@ -517,6 +517,13 @@ void SettingsActivity::toggleSelectedSetting() {
           startActivityForResult(std::move(activity), resultHandler);
         }
         break;
+      case SettingAction::VerseLists:
+        if (auto activity = makeUniqueNoThrow<VerseListsActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), nullptr);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: VerseListsActivity");
+        }
+        break;
       case SettingAction::ClockSettings:
         if (auto activity = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput)) {
           startActivityForResult(std::move(activity), resultHandler);
@@ -536,13 +543,17 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: WifiSelectionActivity");
           return;
         }
-        startActivityForResult(std::move(activity), [](const ActivityResult&) {
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) {
           SETTINGS.saveToFile();
           // Every other WiFi consumer hands the radio to a session it owns;
           // these rows only save credentials, so nothing here would ever
           // release the driver's heap. The scan alone brings it up, so tear
           // down whether or not the user joined a network.
           if (WiFi.getMode() == WIFI_MODE_NULL) return;
+          {
+            RenderLock lock;
+            updatenotice::checkBeforeDisconnect(renderer);
+          }
           WiFi.disconnect(false);
           delay(30);
           // Unlike the onExit() teardowns, this runs from the loop task with
@@ -848,8 +859,8 @@ void SettingsActivity::drawFooter() {
   const bool picker =
       selected >= 0 && selected < static_cast<int>(settings.size()) &&
       (settings[selected].type == SettingType::ACTION || settings[selected].nameId == StrId::STR_TIME_TO_SLEEP);
-  const auto labels =
-      mappedInput.mapLabels(homeOnBack ? tr(STR_HOME) : tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  const auto labels = mappedInput.mapLabels(homeOnBack ? tr(STR_HOME) : tr(STR_BACK),
+                                            picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 

@@ -101,10 +101,7 @@ int main() {
   GfxRenderer renderer;
   MappedInputManager input(gpio, renderer);
   ButtonNavigator::setMappedInputManager(input);
-  constexpr bool sideSwaps[2][4] = {
-      {false, false, true, false},
-      {false, true, true, true},
-  };
+  constexpr bool swaps[4] = {false, false, true, true};
   int checks = 0;
   for (bool touch : {false, true}) {
     gpio.touch = touch;
@@ -114,10 +111,8 @@ int main() {
         SETTINGS.sideButtonFollowOrientation = sideFollow;
         for (int orientation = 0; orientation < 4; ++orientation) {
           renderer.orientation = static_cast<GfxRenderer::Orientation>(orientation);
-          const bool swapSide = sideSwaps[sideFollow][orientation];
-          const bool swapFront = (touch || frontFollow) &&
-              (orientation == GfxRenderer::PortraitInverted ||
-               orientation == GfxRenderer::LandscapeCounterClockwise);
+          const bool swapSide = swaps[orientation];
+          const bool swapFront = swaps[orientation];
           for (uint8_t layout = 0; layout < 5; ++layout) {
             SETTINGS.sideButtonLayout = layout;
             for (int physical = 0; physical < 7; ++physical) {

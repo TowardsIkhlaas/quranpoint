@@ -5,11 +5,15 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <utility>
 
+#include "CrossPointState.h"
 #include "MappedInputManager.h"
+#include "OtaUpdateActivity.h"
 #include "SettingsActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "network/UpdateNotice.h"
 
 namespace fui = freeink::ui;
 
@@ -17,7 +21,7 @@ namespace {
 constexpr int16_t ICON_SIZE = 32;
 // Row icons, indexed by SettingsSection.
 constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_SECTION_COUNT] = {
-    &icon_book_open_32, &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_pointer_32, &icon_library_32, &icon_wifi_32,
+    &icon_book_open_32, &icon_settings_32, &icon_smartphone_32, &icon_library_32, &icon_pointer_32, &icon_wifi_32,
 };
 }  // namespace
 
@@ -28,6 +32,14 @@ SettingsListActivity::SettingsListActivity(GfxRenderer& renderer, MappedInputMan
 void SettingsListActivity::onEnter() {
   UiListActivity::onEnter();
   rebuildRows();
+  if (pendingSection != SettingsSection::End || !updatenotice::shouldAsk()) return;
+  updatenotice::markAsked();
+  const std::string title = std::string("QuranPoint ") + APP_STATE.updateVersion;
+  const char* const options[] = {tr(STR_NOT_NOW), tr(STR_UPDATE)};
+  updatePopup.showMessage(title.c_str(), tr(STR_NEW_UPDATE), options, 2, 0, [this](const int index) {
+    if (index == 1) openUpdate();
+  });
+  redrawPopupBackground = true;
 }
 
 void SettingsListActivity::onExit() {
@@ -58,6 +70,14 @@ void SettingsListActivity::rebuildRows() {
   transfer.label = tr(STR_FILE_TRANSFER);
   transfer.icon = fui::bitmapFromIcon(icon_upload_32);
   transfer.actionValue = static_cast<int16_t>(SETTINGS_SECTION_COUNT);
+  rowCount_ = static_cast<int>(SETTINGS_SECTION_COUNT) + 1;
+  if (!updatenotice::available()) return;
+  auto& update = rowItems_[rowCount_];
+  update.label = tr(STR_UPDATE);
+  update.value = APP_STATE.updateVersion.c_str();
+  update.icon = fui::bitmapFromIcon(icon_download_32);
+  update.actionValue = static_cast<int16_t>(rowCount_);
+  rowCount_++;
 }
 
 void SettingsListActivity::buildScreen(UiScreen& screen) {
@@ -69,7 +89,7 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
 
   fui::ListProps props;
   props.items = rowItems_.data();
-  props.count = static_cast<uint16_t>(rowItems_.size());
+  props.count = static_cast<uint16_t>(rowCount_);
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   // Rows are as tall as a label plus a small second line, giving the icons air.
@@ -90,7 +110,34 @@ void SettingsListActivity::activateIndex(const int index) {
     activityManager.goToFileTransfer();
     return;
   }
+  if (index > static_cast<int>(SETTINGS_SECTION_COUNT)) {
+    openUpdate();
+    return;
+  }
   openSection(static_cast<SettingsSection>(index));
+}
+
+void SettingsListActivity::openUpdate() {
+  auto activity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("SETTINGS", "OOM: OtaUpdateActivity");
+    return;
+  }
+  startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+bool SettingsListActivity::handleCustomInput() {
+  return updatePopup.handleInput(mappedInput, [this] { requestUpdate(); });
+}
+
+void SettingsListActivity::render(RenderLock&& lock) {
+  if (std::exchange(redrawPopupBackground, false) && updatePopup.isActive()) {
+    renderer.clearScreen();
+    drawChrome();
+    renderUi();
+  }
+  if (updatePopup.processRender(renderer, mappedInput)) return;
+  UiListActivity::render(std::move(lock));
 }
 
 void SettingsListActivity::openSection(const SettingsSection section) {

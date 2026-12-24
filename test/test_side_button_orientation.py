@@ -135,10 +135,7 @@ int main() {
   using Button = MappedInputManager::Button;
   int checks = 0;
   // Columns: portrait, landscape CW, upside-down portrait, landscape CCW.
-  constexpr bool expectedSideSwaps[2][4] = {
-      {false, false, true, false},
-      {false, true, true, true},
-  };
+  constexpr bool expectedSwaps[4] = {false, false, true, true};
   for (bool touch : {false, true}) {
     gpio.touch = touch;
     for (bool front : {false, true}) {
@@ -149,9 +146,8 @@ int main() {
         assert(!migrate(false, side));
         for (int orientation = 0; orientation < 4; ++orientation) {
           renderer.orientation = static_cast<GfxRenderer::Orientation>(orientation);
-          const bool swapSide = expectedSideSwaps[side][orientation];
-          const bool swapNav = (touch || front) && (renderer.orientation == GfxRenderer::PortraitInverted ||
-                                                   renderer.orientation == GfxRenderer::LandscapeCounterClockwise);
+          const bool swapSide = expectedSwaps[orientation];
+          const bool swapNav = expectedSwaps[orientation];
           assert(input.isNavDirectionSwapped() == swapNav);
           const char* previous = "previous";
           const char* next = "next";

@@ -1,7 +1,10 @@
 #include "ButtonRemapActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
 #include <I18n.h>
+
+#include <cstdio>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -16,6 +19,21 @@ constexpr uint8_t kRoleCount = 4;
 constexpr uint8_t kUnassigned = 0xFF;
 // Duration to show temporary error text when reassigning a button.
 constexpr unsigned long kErrorDisplayMs = 1500;
+
+StrId sideButtonPosition(const GfxRenderer& renderer, const bool upButton) {
+  const bool edges = gpio.hasEdgeSideButtons();
+  switch (renderer.getOrientation()) {
+    case GfxRenderer::LandscapeCounterClockwise:
+      if (edges) return upButton ? StrId::STR_SIDE_BOTTOM : StrId::STR_SIDE_TOP;
+      return upButton ? StrId::STR_DIR_LEFT : StrId::STR_DIR_RIGHT;
+    case GfxRenderer::LandscapeClockwise:
+      if (edges) return upButton ? StrId::STR_SIDE_TOP : StrId::STR_SIDE_BOTTOM;
+      return upButton ? StrId::STR_DIR_RIGHT : StrId::STR_DIR_LEFT;
+    default:
+      if (edges) return upButton ? StrId::STR_DIR_LEFT : StrId::STR_DIR_RIGHT;
+      return upButton ? StrId::STR_SIDE_UPPER : StrId::STR_SIDE_LOWER;
+  }
+}
 }  // namespace
 
 void ButtonRemapActivity::onEnter() {
@@ -119,10 +137,10 @@ void ButtonRemapActivity::render(RenderLock&&) {
   const auto labelForHardware = [&](uint8_t hardwareIndex) -> const char* {
     for (uint8_t i = 0; i < kRoleCount; i++) {
       if (tempMapping[i] == hardwareIndex) {
-        return getRoleName(i);
+        return i == 0 ? tr(STR_BACK) : getRoleName(i);
       }
     }
-    return "-";
+    return "";
   };
 
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -132,8 +150,11 @@ void ButtonRemapActivity::render(RenderLock&&) {
   renderer.clearScreen();
 
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_REMAP_FRONT_BUTTONS));
+  char text[160];
+  snprintf(text, sizeof(text), tr(STR_REMAP_PROMPT),
+           getRoleName(currentStep < kRoleCount ? currentStep : kRoleCount - 1));
   GUI.drawSubHeader(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight},
-                    tr(STR_REMAP_PROMPT));
+                    text);
 
   int topOffset = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing;
   renderUi();
@@ -146,12 +167,12 @@ void ButtonRemapActivity::render(RenderLock&&) {
   }
 
   // Provide side button actions at the bottom of the screen (split across two lines).
+  snprintf(text, sizeof(text), tr(STR_REMAP_RESET_HINT), I18N.get(sideButtonPosition(renderer, true)));
   GUI.drawHelpText(renderer,
-                   Rect{0, topOffset + 4 * metrics.listRowHeight + 4 * metrics.verticalSpacing, pageWidth, 20},
-                   tr(STR_REMAP_RESET_HINT));
-  GUI.drawHelpText(renderer,
-                   Rect{0, topOffset + 4 * metrics.listRowHeight + 5 * metrics.verticalSpacing + 20, pageWidth, 20},
-                   tr(STR_REMAP_CANCEL_HINT));
+                   Rect{0, topOffset + 4 * metrics.listRowHeight + 4 * metrics.verticalSpacing, pageWidth, 20}, text);
+  snprintf(text, sizeof(text), tr(STR_REMAP_CANCEL_HINT), I18N.get(sideButtonPosition(renderer, false)));
+  GUI.drawHelpText(
+      renderer, Rect{0, topOffset + 4 * metrics.listRowHeight + 5 * metrics.verticalSpacing + 20, pageWidth, 20}, text);
 
   const auto buttons = MappedInputManager::frontButtonsInPhysicalOrder();
   GUI.drawButtonHints(renderer, labelForHardware(buttons[0]), labelForHardware(buttons[1]),
@@ -175,7 +196,7 @@ void ButtonRemapActivity::buildScreen(UiScreen& screen) {
 
   for (uint8_t i = 0; i < kRoleCount; ++i) {
     const uint8_t assignedButton = tempMapping[i];
-    rowItems[i].value = assignedButton == kUnassigned ? tr(STR_UNASSIGNED) : getHardwareName(assignedButton);
+    rowItems[i].value = assignedButton == kUnassigned ? "" : getHardwareName(assignedButton);
   }
 
   fui::ListProps props;
@@ -214,7 +235,7 @@ bool ButtonRemapActivity::validateUnassigned(const uint8_t pressedButton) {
 const char* ButtonRemapActivity::getRoleName(const uint8_t roleIndex) {
   switch (roleIndex) {
     case 0:
-      return tr(STR_BACK);
+      return tr(STR_REMAP_BACK);
     case 1:
       return tr(STR_CONFIRM);
     case 2:
