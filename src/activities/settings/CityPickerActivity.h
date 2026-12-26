@@ -5,7 +5,7 @@
 
 class CityPickerActivity final : public UiListActivity {
  public:
-  explicit CityPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromHome = false);
+  explicit CityPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
   void onEnter() override;
 
@@ -23,5 +23,4 @@ class CityPickerActivity final : public UiListActivity {
   Level level = Countries;
   uint16_t country = 0;
   uint16_t region = 0;
-  bool fromHome;
 };

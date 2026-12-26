@@ -2,20 +2,21 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include <cstring>
 
-#include "CrossPointSettings.h"
+#include "ClockSyncActivity.h"
 #include "MappedInputManager.h"
-#include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "util/SalahCities.h"
 #include "util/SalahTimes.h"
 
 namespace fui = freeink::ui;
 
-CityPickerActivity::CityPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const bool fromHome)
-    : UiListActivity("CityPicker", renderer, mappedInput), fromHome(fromHome) {}
+CityPickerActivity::CityPickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+    : UiListActivity("CityPicker", renderer, mappedInput) {}
 
 void CityPickerActivity::onEnter() {
   UiListActivity::onEnter();
@@ -89,11 +90,17 @@ void CityPickerActivity::activateIndex(const int index) {
   store.load();
   salah::selectPlace(store, country, salah::regions()[region].firstPlace + index, rowItems_[index].label);
   app.clearTapFlash();
-  if (fromHome && !SETTINGS.clockHasBeenSynced) {
-    activityManager.goToClockSync();
+  auto sync = makeUniqueNoThrow<ClockSyncActivity>(renderer, mappedInput);
+  if (!sync) {
+    LOG_ERR("CITY", "OOM: ClockSyncActivity");
+    finish();
     return;
   }
-  finish();
+  {
+    RenderLock lock(*this);
+    std::vector<fui::ListItem>().swap(rowItems_);
+  }
+  startActivityForResult(std::move(sync), [this](const ActivityResult&) { finish(); });
 }
 
 void CityPickerActivity::buildScreen(UiScreen& screen) {

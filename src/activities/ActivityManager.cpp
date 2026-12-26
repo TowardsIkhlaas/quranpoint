@@ -310,9 +310,7 @@ void ActivityManager::goToFileTransfer() {
 
 void ActivityManager::goToClockSync() { replaceActivity(std::make_unique<ClockSyncActivity>(renderer, mappedInput)); }
 
-void ActivityManager::goToCityPicker() {
-  replaceActivity(std::make_unique<CityPickerActivity>(renderer, mappedInput, true));
-}
+void ActivityManager::goToCityPicker() { replaceActivity(std::make_unique<CityPickerActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToGetBooks() { replaceActivity(std::make_unique<GetBooksActivity>(renderer, mappedInput)); }
 
