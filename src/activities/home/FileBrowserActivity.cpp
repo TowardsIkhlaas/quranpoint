@@ -23,6 +23,7 @@
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
+#include "util/MushafSet.h"
 
 namespace fui = freeink::ui;
 
@@ -444,8 +445,10 @@ void FileBrowserActivity::deleteSelected() {
     requestUpdate(true);
   };
 
-  auto confirmation = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM),
-                                                              utf8ComposeNfc(entry));
+  std::string subject = utf8ComposeNfc(entry);
+  if (mushafset::isLibraryFile(fullPath.c_str())) subject += std::string(". ") + tr(STR_DELETE_LIBRARY_FILE);
+  auto confirmation =
+      makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM), subject);
   if (!confirmation) {
     LOG_ERR("FileBrowser", "OOM: delete confirmation");
     return;

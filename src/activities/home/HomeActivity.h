@@ -8,6 +8,7 @@
 #include "components/CoverGridHomeUi.h"
 #include "util/AdhkarTimes.h"
 #include "util/ButtonNavigator.h"
+#include "util/MushafSet.h"
 
 struct Rect;
 
@@ -75,7 +76,9 @@ class HomeActivity final : public Activity {
     if (idx == i) return HomeMenuItem::SETTINGS_MENU;
     return HomeMenuItem::NONE;
   }
-  bool mushafPresent = false;
+  static constexpr bool MUSHAF_HOME = true;
+  mushafset::Status mushafStatus = mushafset::Status::Ready;
+  bool mushafReadable = true;
   int homeRow = -1;
   adhkar::Part adhkarPart = adhkar::PartNone;
   static constexpr int HOME_ROWS = 7;

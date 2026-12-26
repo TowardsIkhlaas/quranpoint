@@ -26,6 +26,7 @@
 #include "components/icons/search32.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
+#include "util/MushafSet.h"
 
 namespace fui = freeink::ui;
 
@@ -416,8 +417,10 @@ void LibraryListActivity::promptDeleteBook(const int entry) {
 void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const std::string& title) {
   // The dialog and the delete both want the card; reopen when we resume.
   index.close();
+  std::string subject = title;
+  if (mushafset::isLibraryFile(path.c_str())) subject += std::string(". ") + tr(STR_DELETE_LIBRARY_FILE);
   auto confirmation =
-      makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM), title);
+      makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM), subject);
   if (!confirmation) {
     LOG_ERR("LIB", "OOM: delete confirmation");
     if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
@@ -795,7 +798,15 @@ bool LibraryListActivity::handleButtons() {
   if (tabsFocused() && !degraded && !groupsCollapsed && query.empty() &&
       mappedInput.wasReleased(mappedInput.isNavDirectionSwapped() ? MappedInputManager::Button::Right
                                                                   : MappedInputManager::Button::Left)) {
-    activityManager.goToFileBrowser();
+    const char* options[] = {tr(STR_GET_BOOKS), tr(STR_FILES)};
+    optionPopup.show(tr(STR_BOOKS), options, 2, 0, [](const int choice) {
+      if (choice == 0) {
+        activityManager.goToGetBooks();
+      } else {
+        activityManager.goToFileBrowser();
+      }
+    });
+    requestUpdate();
     return true;
   }
 
@@ -1096,6 +1107,9 @@ void LibraryListActivity::drawFooter() {
   const char* confirmLabel = groupsCollapsed ? tr(STR_SELECT) : tr(STR_OPEN);
   const bool canSearch = tabsFocused() && !degraded;
   const auto labels = mappedInput.mapLabels(backLabel, tabsFocused() ? tr(STR_TOGGLE) : confirmLabel,
-                                            canSearch && backGoesHome ? tr(STR_FILES) : canSearch ? "" : tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+                                            canSearch && backGoesHome ? tr(STR_MORE)
+                                            : canSearch               ? ""
+                                                                      : tr(STR_DIR_UP),
+                                            tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

@@ -9,11 +9,35 @@
 
 #include <FsHelpers.h>
 #include <HalStorage.h>
+#include <InflateStream.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <cstring>
 
 namespace xtc {
+
+namespace {
+constexpr uint8_t COMPRESSION_DEFLATE = 1;
+constexpr size_t INFLATE_CHUNK_BYTES = 2048;
+
+struct PageSource {
+  HalFile& file;
+  uint8_t* chunk;
+  size_t left;
+};
+
+size_t fillFromFile(void* ctx, const uint8_t** data) {
+  auto& source = *static_cast<PageSource*>(ctx);
+  const size_t want = source.left < INFLATE_CHUNK_BYTES ? source.left : INFLATE_CHUNK_BYTES;
+  if (want == 0) return 0;
+  const int got = source.file.read(source.chunk, want);
+  if (got <= 0) return 0;
+  source.left -= got;
+  *data = source.chunk;
+  return got;
+}
+}  // namespace
 
 XtcParser::XtcParser()
     : m_isOpen(false),
@@ -458,7 +482,8 @@ size_t XtcParser::loadPage(uint32_t pageIndex, uint8_t* buffer, size_t bufferSiz
     bitmapSize = ((pageHeader.width + 7) / 8) * pageHeader.height;
   }
 
-  if (pageHeader.dataSize != bitmapSize) {
+  const bool deflated = pageHeader.compression == COMPRESSION_DEFLATE;
+  if (!deflated && pageHeader.dataSize != bitmapSize) {
     LOG_DBG("XTC", "Page %u payload size mismatch: declared %lu, expected %lu", pageIndex,
             static_cast<unsigned long>(pageHeader.dataSize), static_cast<unsigned long>(bitmapSize));
     m_lastError = XtcError::CORRUPTED_HEADER;
@@ -470,6 +495,25 @@ size_t XtcParser::loadPage(uint32_t pageIndex, uint8_t* buffer, size_t bufferSiz
     LOG_DBG("XTC", "Buffer too small: need %u, have %u", bitmapSize, bufferSize);
     m_lastError = XtcError::MEMORY_ERROR;
     return 0;
+  }
+
+  if (deflated) {
+    auto chunk = makeUniqueNoThrow<uint8_t[]>(INFLATE_CHUNK_BYTES);
+    InflateStream inflate;
+    if (!chunk || !inflate.init(false)) {
+      LOG_ERR("XTC", "OOM: page decompression");
+      m_lastError = XtcError::MEMORY_ERROR;
+      return 0;
+    }
+    PageSource source{m_file, chunk.get(), pageHeader.dataSize};
+    inflate.setFill(fillFromFile, &source);
+    if (!inflate.read(buffer, bitmapSize)) {
+      LOG_ERR("XTC", "Page %u can't be decompressed", static_cast<unsigned>(pageIndex));
+      m_lastError = XtcError::DECOMPRESSION_ERROR;
+      return 0;
+    }
+    m_lastError = XtcError::OK;
+    return bitmapSize;
   }
 
   // Read bitmap data
@@ -527,7 +571,7 @@ XtcError XtcParser::loadPageStreaming(uint32_t pageIndex,
     bitmapSize = ((pageHeader.width + 7) / 8) * pageHeader.height;
   }
 
-  if (pageHeader.dataSize != bitmapSize) {
+  if (pageHeader.compression != 0 || pageHeader.dataSize != bitmapSize) {
     LOG_DBG("XTC", "Page %u payload size mismatch: declared %lu, expected %lu", pageIndex,
             static_cast<unsigned long>(pageHeader.dataSize), static_cast<unsigned long>(bitmapSize));
     return XtcError::CORRUPTED_HEADER;

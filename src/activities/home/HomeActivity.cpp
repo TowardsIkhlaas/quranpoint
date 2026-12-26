@@ -267,8 +267,9 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
 void HomeActivity::onEnter() {
   Activity::onEnter();
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-  mushafPresent = Storage.exists(MUSHAF_PATH);
-  if (mushafPresent) {
+  if (MUSHAF_HOME) {
+    mushafStatus = mushafset::check();
+    mushafReadable = mushafset::readable();
     loadRecentBooks(4);
     if (Storage.exists(adhkar::BOOK_PATH)) {
       adhkar::Session session;
@@ -361,7 +362,7 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
-  if (mushafPresent) {
+  if (MUSHAF_HOME) {
     loopMushafHome();
     return;
   }
@@ -522,7 +523,7 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
-  if (mushafPresent) {
+  if (MUSHAF_HOME) {
     renderMushafHome();
     return;
   }

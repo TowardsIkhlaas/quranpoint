@@ -54,6 +54,29 @@ struct DepthCase {
 
 class XtcParserDepth : public ::testing::TestWithParam<DepthCase> {};
 
+TEST(XtcParserCompression, DeflatedPageLoads) {
+  const std::vector<uint8_t> body = {0x01, 0x08, 0x00, 0xf7, 0xff, 1, 2, 3, 4, 5, 6, 7, 8};
+  auto bytes = buildBook(XTC_MAGIC, XTG_MAGIC);
+  bytes.resize(bytes.size() - 8);
+  auto* page = reinterpret_cast<XtgPageHeader*>(bytes.data() + bytes.size() - sizeof(XtgPageHeader));
+  page->compression = 1;
+  page->dataSize = body.size();
+  firstEntry(bytes)->dataSize = sizeof(XtgPageHeader) + body.size();
+  bytes.insert(bytes.end(), body.begin(), body.end());
+  Storage.setFile(kPath, bytes);
+
+  XtcParser parser;
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+  uint8_t buffer[8]{};
+  ASSERT_EQ(parser.loadPage(0, buffer, sizeof(buffer)), 8u);
+  for (int i = 0; i < 8; i++) EXPECT_EQ(buffer[i], i + 1);
+
+  bytes.resize(bytes.size() - 4);
+  Storage.setFile(kPath, bytes);
+  XtcParser cut;
+  if (cut.open(kPath) == XtcError::OK) EXPECT_EQ(cut.loadPage(0, buffer, sizeof(buffer)), 0u);
+}
+
 // Matching files keep working, and mismatched ones (xtctool writes "XTC\0" around
 // "XTH\0" pages) follow the bit depth of their pages.
 TEST_P(XtcParserDepth, BitDepthFollowsPagesAndPageLoads) {

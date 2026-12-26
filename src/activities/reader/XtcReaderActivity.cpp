@@ -12,9 +12,11 @@
 #include "ProgressFile.h"
 #include "ReaderActivity.h"
 #include "ReaderUtils.h"
+#include "XtcProgress.h"
 #include "XtcReaderChapterSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/MushafSet.h"
 
 bool XtcReaderActivity::loadBook() {
   auto loadedXtc = makeUniqueNoThrow<Xtc>(bookPath, "/.crosspoint");
@@ -29,10 +31,11 @@ bool XtcReaderActivity::loadBook() {
   xtc = std::move(loadedXtc);
   applyPageOrientation();
   xtc->setupCacheDir();
-  if (words.open(bookPath)) {
+  edition = mushafset::editionOf(bookPath.c_str());
+  if (mushafset::matches(bookPath, ".wbw") && words.open(bookPath)) {
     marks.load();
-    translation.open(bookPath);
-    verses.open(bookPath);
+    if (mushafset::matches(bookPath, ".trn")) translation.open(bookPath);
+    if (mushafset::matches(bookPath, ".vrs")) verses.open(bookPath);
     state.load();
     const uint16_t day = state.khatmahDay;
     state.rollDay();
@@ -197,6 +200,16 @@ void XtcReaderActivity::renderPage() {
   const ReaderUtils::ReaderRefreshScope readerRefresh;
   if (xtc->getBitDepth() == 1 && words.available()) {
     renderMushafPage();
+    return;
+  }
+  if (bookPath == MushafState::BOOK_PATH) {
+    renderer.clearScreen();
+    const Rect area{40, renderer.getScreenHeight() / 2 - 60, renderer.getScreenWidth() - 80, 120};
+    UITheme::drawCenteredWrappedText(
+        renderer, area, UI_12_FONT_ID,
+        mushafset::check() == mushafset::Status::Incomplete ? tr(STR_MUSHAF_INCOMPLETE) : tr(STR_MUSHAF_MIXED), 4, true,
+        EpdFontFamily::BOLD);
+    renderer.displayBuffer();
     return;
   }
   const bool landscape = landscapePages();
@@ -419,15 +432,19 @@ void XtcReaderActivity::finishAdhkar() {
 }
 
 void XtcReaderActivity::saveProgress() {
-  if (!xtc) return;
+  if (!xtc || (bookPath == MushafState::BOOK_PATH && !words.available())) return;
   savedPage = currentPage;
   savedVerse = verseKey();
-  uint8_t data[8];
-  data[0] = currentPage & 0xFF;
-  data[1] = (currentPage >> 8) & 0xFF;
-  data[2] = (currentPage >> 16) & 0xFF;
-  data[3] = (currentPage >> 24) & 0xFF;
-  for (int i = 0; i < 4; i++) data[4 + i] = (savedVerse >> (8 * i)) & 0xFF;
+  XtcProgress progress;
+  progress.page = currentPage;
+  progress.verseView = savedVerse;
+  progress.edition = edition;
+  if (words.available()) {
+    progress.view = words.viewOf(currentPage);
+    if (words.loadedPage() == currentPage) progress.firstWord = words.firstWordKey();
+  }
+  uint8_t data[XtcProgress::BYTES];
+  progress.encode(data);
   if (!ProgressFile::writeAtomic(xtc->getCachePath(), data, sizeof(data))) {
     LOG_ERR("XTC", "Failed to save progress: page %lu", currentPage);
   }
@@ -437,22 +454,42 @@ void XtcReaderActivity::loadProgress() {
   if (!xtc) return;
   HalFile f;
   if (Storage.openFileForRead("XTC", xtc->getCachePath() + "/progress.bin", f)) {
-    uint8_t data[8] = {};
-    if (f.read(data, sizeof(data)) >= 4) {
-      currentPage = data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
+    XtcProgress progress;
+    if (progress.read(f)) {
+      currentPage = progress.page;
       if (currentPage >= xtc->getPageCount() && xtc->getPageCount() > 0) {
         currentPage = xtc->getPageCount() - 1;
       }
-      const auto chapter = data[6];
-      const auto verse = static_cast<uint16_t>(data[4] | (data[5] << 8));
+      if (progress.edition != edition && words.available()) restorePlace(progress);
+      const auto chapter = static_cast<uint8_t>(progress.verseView >> 16);
+      const auto verse = static_cast<uint16_t>(progress.verseView);
       if (words.available() && verse > 0 && verse <= verseCount(chapter)) {
         verseChapter = chapter;
         verseVerse = verse;
         verseView = true;
       }
       LOG_DBG("XTC", "Loaded progress: page %lu/%lu", currentPage + 1, xtc->getPageCount());
+      return;
     }
   }
+  if (words.available() && state.last.page != 0) {
+    uint32_t page = 0;
+    if (words.findPage(0, state.last.chapter, state.last.verse, 1, page)) currentPage = page;
+  }
+}
+
+void XtcReaderActivity::restorePlace(const XtcProgress& progress) {
+  uint32_t page = 0;
+  if (progress.firstWord != 0) {
+    if (words.findPage(progress.view, progress.firstWord >> 24, static_cast<uint16_t>(progress.firstWord >> 8),
+                       static_cast<uint8_t>(progress.firstWord), page)) {
+      currentPage = page;
+    }
+    return;
+  }
+  if (state.last.page == 0) return;
+  if (words.loadPage(currentPage) && words.pageInfo().mushafPage == state.last.page) return;
+  if (words.findPage(words.viewOf(currentPage), state.last.chapter, state.last.verse, 1, page)) currentPage = page;
 }
 
 ScreenshotInfo XtcReaderActivity::getScreenshotInfo() const {

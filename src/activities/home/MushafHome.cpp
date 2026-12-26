@@ -71,7 +71,7 @@ int HomeActivity::homeRows(int8_t kinds[HOME_ROWS]) const {
   state.load();
   int count = 0;
   kinds[count++] = 0;
-  for (int8_t i = 0; i < MushafState::MARKERS; i++) {
+  for (int8_t i = 0; mushafReadable && i < MushafState::MARKERS; i++) {
     if (state.markers[i].page != 0) kinds[count++] = static_cast<int8_t>(i + 1);
   }
   if (homeBook()) kinds[count++] = BOOK_ROW;
@@ -127,11 +127,19 @@ void HomeActivity::loopMushafHome() {
       onRecentBookSelected(adhkar::BOOK_PATH);
       return;
     }
+    if (!mushafReadable) {
+      activityManager.goToGetBooks();
+      return;
+    }
     XtcReaderActivity::openMarkerNext = static_cast<int8_t>(kind - 1);
     onRecentBookSelected(MUSHAF_PATH);
   } else if (mappedInput.wasReleased(Button::Confirm)) {
     onLibraryOpen();
   } else if (mappedInput.wasReleased(Button::Left)) {
+    if (!mushafReadable) {
+      activityManager.goToGetBooks();
+      return;
+    }
     XtcReaderActivity::openSavedNext = true;
     onRecentBookSelected(MUSHAF_PATH);
   } else if (mappedInput.wasReleased(Button::Right)) {
@@ -175,7 +183,8 @@ void HomeActivity::renderMushafHome() {
   const bool salahRow = kinds[rowCount - 1] == SALAH_ROW;
   const bool adhkarRow = adhkarPart != adhkar::PartNone;
   const int quranRows = rowCount - (lastBook ? 1 : 0) - (adhkarRow ? 1 : 0) - (salahRow ? 1 : 0);
-  const bool khatmah = state.khatmahDaily != 0 && state.last.page != 0;
+  const bool missing = !mushafReadable;
+  const bool khatmah = !missing && state.khatmahDaily != 0 && state.last.page != 0;
   const int8_t activeKind = kinds[homeRow];
 
   if (rowCount > 1) {
@@ -258,7 +267,7 @@ void HomeActivity::renderMushafHome() {
 
   const int8_t shownKind = activeKind >= 0 && activeKind <= MushafState::MARKERS ? activeKind : 0;
   const auto& shown = shownKind == 0 ? state.last : state.markers[shownKind - 1];
-  const bool started = shown.page != 0;
+  const bool started = !missing && shown.page != 0;
   const homeart::Image& nameArt =
       homeart::image(started && shown.chapter >= 1 && shown.chapter <= 114 ? shown.chapter : 1);
 
@@ -294,10 +303,10 @@ void HomeActivity::renderMushafHome() {
   homeart::lattice(renderer, innerX, y, innerW, bandH);
   renderer.drawLine(innerX, y + bandH, innerX + innerW - 1, y + bandH, true);
   homeart::draw(renderer, cartouche, middle - cartouche.width / 2, y + (bandH - cartouche.height) / 2);
-  if (I18N.getLanguage() == Language::AR) {
+  if (I18N.getLanguage() == Language::AR && !missing) {
     homeart::draw(renderer, nameArt, middle - nameArt.width / 2, y + (bandH - nameArt.height) / 2);
   } else {
-    const char* name = started ? shown.surah : "Al-Fatihah";
+    const char* name = missing ? "Mushaf" : started ? shown.surah : "Al-Fatihah";
     const int room = cartouche.width - 64;
     const int font = renderer.getTextWidth(NOTOSANS_18_FONT_ID, name, EpdFontFamily::BOLD) <= room ? NOTOSANS_18_FONT_ID
                                                                                                    : UI_12_FONT_ID;
@@ -305,7 +314,12 @@ void HomeActivity::renderMushafHome() {
     centered(font, middle, y + (bandH - renderer.getLineHeight(font)) / 2, title.c_str(), EpdFontFamily::BOLD);
   }
   y += bandH + 8;
-  if (!started) {
+  const char* status = line;
+  if (mushafStatus != mushafset::Status::Ready) {
+    status = mushafStatus == mushafset::Status::Missing      ? tr(STR_MUSHAF_NOT_FOUND)
+             : mushafStatus == mushafset::Status::Incomplete ? tr(STR_MUSHAF_INCOMPLETE)
+                                                             : tr(STR_MUSHAF_MIXED);
+  } else if (!started) {
     snprintf(line, sizeof(line), "Mushaf al-Madinah");
   } else if (shown.juz != 0) {
     snprintf(line, sizeof(line), "Juz %u  \xC2\xB7  %u", static_cast<unsigned>(shown.juz),
@@ -313,12 +327,13 @@ void HomeActivity::renderMushafHome() {
   } else {
     snprintf(line, sizeof(line), "%u", static_cast<unsigned>(shown.page));
   }
-  centered(SMALL_FONT_ID, middle, y, line, EpdFontFamily::REGULAR);
+  centered(SMALL_FONT_ID, middle, y, status, EpdFontFamily::REGULAR);
   y += heroHeight + gap;
   for (int i = 0; i < quranRows; i++) {
     const int8_t kind = kinds[i];
-    const char* label = kind == 0 ? (state.last.page != 0 ? "Continue" : "Start")
-                                  : MushafState::markerName(static_cast<uint8_t>(kind - 1));
+    const char* label = missing     ? tr(STR_GET_MUSHAF)
+                        : kind == 0 ? (state.last.page != 0 ? "Continue" : "Start")
+                                    : MushafState::markerName(static_cast<uint8_t>(kind - 1));
     drawChoice(i, middle - 90, y + i * rowHeight, 180, label);
     rowMiddle[i] = y + i * rowHeight + rowHeight / 2;
   }

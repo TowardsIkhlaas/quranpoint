@@ -2,6 +2,14 @@
 
 What's new in each version of QuranPoint, a line a note.
 
+## 0.2.0
+
+- Get books: download the mushaf and adhkar over Wi-Fi, from Books or Settings. Stopped downloads pick up where they left off
+- Home says when mushaf files are missing or don't match. Get books downloads them again
+- Your place in the mushaf is kept when its files are updated or the reading cache is cleared
+- A note before you delete a mushaf or adhkar file
+- The adhkar book has the same footer as other books, and home shows it as the last book you read
+
 ## 0.1.1
 
 - Verse view stays open as you move around, with the surah name above its first verse

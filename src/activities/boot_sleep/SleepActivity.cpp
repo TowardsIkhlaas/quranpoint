@@ -1,6 +1,5 @@
 #include "SleepActivity.h"
 
-#include <HalClock.h>
 #include <BitmapHelpers.h>
 #include <BmpToBmpConverter.h>
 #include <BoardConfig.h>
@@ -9,6 +8,7 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalGPIO.h>
 #include <HalStorage.h>
@@ -29,12 +29,14 @@
 #include "CrossPointState.h"
 #include "activities/reader/MushafMarks.h"
 #include "activities/reader/ReaderUtils.h"
-#include "components/UITheme.h"
-#include "fontIds.h"
-#include "util/SalahTimes.h"
+#include "activities/reader/XtcProgress.h"
 #include "components/HomeArt.h"
 #include "components/MushafIcons.h"
+#include "components/UITheme.h"
+#include "fontIds.h"
 #include "images/MoonIcon.h"
+#include "util/MushafSet.h"
+#include "util/SalahTimes.h"
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -886,7 +888,8 @@ void SleepActivity::renderDefaultSleepScreen() const {
   const homeart::Rect field = ornamental ? homeart::cover(renderer)
                                          : homeart::Rect{(pageWidth - coverW) / 2 + 20, (pageHeight - coverH) / 2 + 20,
                                                          coverW - 40, coverH - 40};
-  const auto centred = [&](const int font, const int x, const int y, const char* text, const EpdFontFamily::Style style) {
+  const auto centred = [&](const int font, const int x, const int y, const char* text,
+                           const EpdFontFamily::Style style) {
     renderer.drawText(font, x - renderer.getTextWidth(font, text, style) / 2, y, text, true, style);
   };
   salah::Store prayers;
@@ -920,7 +923,7 @@ void SleepActivity::renderDefaultSleepScreen() const {
   if (showTimes) {
     static const char* const months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    struct tm date {};
+    struct tm date{};
     localtime_r(&now, &date);
     char line[48];
     const bool use12Hour = SETTINGS.clockFormat == 1;
@@ -939,8 +942,9 @@ void SleepActivity::renderDefaultSleepScreen() const {
         char value[8];
         salah::formatMinutes(times[i], use12Hour, value, sizeof(value));
         renderer.drawText(SMALL_FONT_ID, plaqueX + 20, y + 2, salah::timeName(i));
-        renderer.drawText(UI_10_FONT_ID, plaqueX + plaqueW - 20 - renderer.getTextWidth(UI_10_FONT_ID, value, EpdFontFamily::BOLD),
-                          y, value, true, EpdFontFamily::BOLD);
+        renderer.drawText(UI_10_FONT_ID,
+                          plaqueX + plaqueW - 20 - renderer.getTextWidth(UI_10_FONT_ID, value, EpdFontFamily::BOLD), y,
+                          value, true, EpdFontFamily::BOLD);
       }
     } else {
       snprintf(line, sizeof(line), "%s   %d %s", prayers.cityName, date.tm_mday, months[date.tm_mon % 12]);
@@ -1226,11 +1230,10 @@ void SleepActivity::renderCoverSleepScreen() const {
       uint8_t* frame = renderer.getFrameBuffer();
       const size_t size = renderer.getBufferSize();
       uint32_t screen = mushaf.lastScreen;
-      HalFile progress;
-      uint8_t raw[4];
-      if (Storage.openFileForRead("SLP", lastXtc.getCachePath() + "/progress.bin", progress) &&
-          progress.read(raw, 4) == 4) {
-        screen = raw[0] | (raw[1] << 8) | (raw[2] << 16) | (static_cast<uint32_t>(raw[3]) << 24);
+      HalFile file;
+      XtcProgress progress;
+      if (Storage.openFileForRead("SLP", lastXtc.getCachePath() + "/progress.bin", file) && progress.read(file)) {
+        screen = progress.edition == mushafset::editionOf(MushafState::BOOK_PATH) ? progress.page : UINT32_MAX;
       }
       if (frame && screen < lastXtc.getPageCount() && lastXtc.loadPage(screen, frame, size) != 0) {
         if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW) {

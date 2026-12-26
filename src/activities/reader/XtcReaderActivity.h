@@ -49,6 +49,7 @@ class XtcReaderActivity final : public ReaderActivity {
   bool versePeek = false;
   bool verseReturn = false;
   uint32_t savedVerse = 0;
+  uint32_t edition = 0;
   uint32_t shownVerse = 0;
   uint8_t syncedOrientation = UINT8_MAX;
   uint16_t revealCount = 0;
@@ -156,6 +157,7 @@ class XtcReaderActivity final : public ReaderActivity {
   void finishAdhkar();
   void saveProgress();
   void loadProgress();
+  void restorePlace(const struct XtcProgress& progress);
 
   bool loadBook() override;
   std::string getBookTitle() const override { return xtc ? xtc->getTitle() : ""; }

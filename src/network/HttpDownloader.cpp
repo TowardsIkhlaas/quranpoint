@@ -49,7 +49,9 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
                                            const std::vector<HttpDownloader::Header>& headers,
                                            const freeink::FetchSink& sink, const bool* cancelFlag = nullptr,
                                            size_t* bytesOut = nullptr, const bool downgradeRedirectsToHttp = false,
-                                           freeink::SecureHttpClient** clientOut = nullptr) {
+                                           freeink::SecureHttpClient** clientOut = nullptr,
+                                           const std::function<bool()>& shouldAbort = nullptr,
+                                           const int timeoutMs = 0) {
   WifiPowerSaveGuard psGuard;
   freeink::FetchOptions options;
   options.redirectToHttp = downgradeRedirectsToHttp;
@@ -60,6 +62,7 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
         if (clientOut) *clientOut = &http;
         answeredBySameOrigin = sameOrigin;
         applyCommonClientSetup(http);
+        if (timeoutMs > 0) http.setTimeout(timeoutMs);
         // Credentials and caller headers stay with the starting origin; a
         // redirect elsewhere (or to plain http) gets neither.
         if (sameOrigin) {
@@ -69,7 +72,7 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
         LOG_DBG("HTTP", "wolfSSL GET: %s (heap %u, max block %u)", url.c_str(), (unsigned)ESP.getFreeHeap(),
                 (unsigned)ESP.getMaxAllocHeap());
       },
-      sink, [cancelFlag] { return cancelFlag && *cancelFlag; });
+      sink, [&] { return (cancelFlag && *cancelFlag) || (shouldAbort && shouldAbort()); });
   if (bytesOut) *bytesOut = result.bytes;
   // FetchResult::status is -1 when no response arrived (bad URL, DNS, connect, TLS).
   g_lastStatus = result.status < 0 ? 0 : result.status;
@@ -106,6 +109,13 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
   freeink::FetchSink sink;
   sink.write = onData;
   return runGetSecure(url, username, password, headers, sink) == OK;
+}
+
+bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData,
+                              const std::function<bool()>& shouldAbort, const int timeoutMs) {
+  freeink::FetchSink sink;
+  sink.write = onData;
+  return runGetSecure(url, "", "", {}, sink, nullptr, nullptr, false, nullptr, shouldAbort, timeoutMs) == OK;
 }
 
 bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData, const FetchOptions& options) {

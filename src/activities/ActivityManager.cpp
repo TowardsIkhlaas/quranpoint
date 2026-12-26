@@ -13,27 +13,28 @@
 
 #include "Activity.h"
 #include "CrossPointSettings.h"
-#include "activities/settings/CityPickerActivity.h"
-#include "activities/settings/ClockSyncActivity.h"
 #include "HapticFeedback.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
+#include "activities/settings/CityPickerActivity.h"
+#include "activities/settings/ClockSyncActivity.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/themes/lyra/LyraTheme.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
+#include "library/GetBooksActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/ReaderUtils.h"
-#include "components/UITheme.h"
-#include "components/themes/lyra/LyraTheme.h"
 #include "reader/RemoteTurnGate.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
@@ -299,7 +300,7 @@ void ActivityManager::replaceActivity(std::unique_ptr<Activity>&& newActivity) {
     // No current activity, safe to launch immediately
     currentActivity = std::move(newActivity);
     applyDeviceOrientation();
-      currentActivity->onEnter();
+    currentActivity->onEnter();
   }
 }
 
@@ -307,13 +308,13 @@ void ActivityManager::goToFileTransfer() {
   replaceActivity(std::make_unique<CrossPointWebServerActivity>(renderer, mappedInput));
 }
 
-void ActivityManager::goToClockSync() {
-  replaceActivity(std::make_unique<ClockSyncActivity>(renderer, mappedInput));
-}
+void ActivityManager::goToClockSync() { replaceActivity(std::make_unique<ClockSyncActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToCityPicker() {
   replaceActivity(std::make_unique<CityPickerActivity>(renderer, mappedInput, true));
 }
+
+void ActivityManager::goToGetBooks() { replaceActivity(std::make_unique<GetBooksActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToJoinNetwork() {
   // Post heap-defrag reboot: enter the web-server activity straight in Join
@@ -339,8 +340,8 @@ void ActivityManager::goToSettings(const SettingsSection openSection) {
 }
 
 void ActivityManager::goToPowerButtonSettings() {
-  replaceActivity(std::make_unique<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls,
-                                                     ControlsGroup::Power, true));
+  replaceActivity(
+      std::make_unique<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls, ControlsGroup::Power, true));
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {

@@ -2500,6 +2500,12 @@
       div.textContent = it.path;
       listEl.appendChild(div);
     });
+    const mushaf = /^\/(mushaf\.(xtc|wbw|vrs|trn)|adhkar\.xtc)$/i;
+    if (items.some(it => mushaf.test(it.path))) {
+      const note = document.createElement('p');
+      note.textContent = 'QuranPoint uses these files. Your bookmarks and tags stay on the card, and Get books on the reader downloads the files again.';
+      listEl.appendChild(note);
+    }
     openWebModal('deleteModal');
   }
 
