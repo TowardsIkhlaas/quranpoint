@@ -8,6 +8,7 @@ What's new in each version of QuranPoint, a line a note.
 - Home says when mushaf files are missing or don't match. Get books downloads them again
 - Your place in the mushaf is kept when its files are updated or the reading cache is cleared
 - A note before you delete a mushaf or adhkar file
+- First-time setup: language, layout, city and the mushaf. To run it again, use Settings > System > Set up again
 - Choosing a city sets the clock over Wi-Fi
 - The adhkar book has the same footer as other books, and home shows it as the last book you read
 

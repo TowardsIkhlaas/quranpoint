@@ -19,6 +19,7 @@ struct Store {
   char cityName[34] = "";
   uint32_t lastSync = 0;
 
+  static bool saved();
   bool load();
   bool save() const;
   bool hasCity() const;

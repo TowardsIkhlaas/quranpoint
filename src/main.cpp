@@ -55,6 +55,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#include "activities/setup/SetupActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/BookLibrary.h"
@@ -802,6 +803,7 @@ void setup() {
     SETTINGS.readerMenuStyle = CrossPointSettings::READER_MENU_TOOLBAR;
   }
   SETTINGS.loadFromFile();
+  SetupActivity::begin();
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
@@ -966,7 +968,7 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
+  } else if (SetupActivity::pending() || APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              (!isSharedBackPower && mappedInputManager.isPressed(MappedInputManager::Button::Back)) ||
              APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity

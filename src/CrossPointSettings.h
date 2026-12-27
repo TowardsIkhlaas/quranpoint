@@ -311,6 +311,16 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // single-click delay.
   uint8_t doublePwrBtn = defaultDoublePwrBtn();
   uint8_t powerSettingsShown = 0;
+  enum SETUP_STEP : uint8_t {
+    SETUP_LANGUAGE,
+    SETUP_LAYOUT,
+    SETUP_CITY,
+    SETUP_MUSHAF,
+    SETUP_STEPS,
+    SETUP_DONE = 254,
+    SETUP_UNKNOWN = 255,
+  };
+  uint8_t setupStep = SETUP_UNKNOWN;
   static constexpr uint8_t VERSE_LISTS = 6;
   static constexpr size_t VERSE_LIST_NAME_BYTES = 25;
   char verseListNames[VERSE_LISTS][VERSE_LIST_NAME_BYTES] = {};

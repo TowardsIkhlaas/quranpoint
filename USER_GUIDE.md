@@ -100,7 +100,7 @@ To reboot the device (for example after a firmware update or if it's frozen), pr
 
 ### First Launch
 
-Upon turning the device on for the first time, you will be placed on the **[Home](#31-home-screen)** screen.
+The first time you turn the device on, QuranPoint asks for your language, layout, city and mushaf files. You can skip the city and the mushaf. The **[Home](#31-home-screen)** screen opens when you finish. To run setup again, open **Settings → System → Set up again**.
 
 > [!NOTE]
 > On subsequent restarts, the firmware will automatically reopen the last book you were reading.

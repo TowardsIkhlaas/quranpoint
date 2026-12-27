@@ -41,6 +41,7 @@ enum class SettingAction {
   ControlsFront,
   ControlsSide,
   ControlsTouch,
+  Setup,
   About,
 #if FREEINK_DEVICE_EEGO_A4
   CalibrateDisplay,

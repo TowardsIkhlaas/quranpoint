@@ -18,6 +18,7 @@
 #include "SdCardFontSystem.h"
 #include "activities/settings/CityPickerActivity.h"
 #include "activities/settings/ClockSyncActivity.h"
+#include "activities/setup/SetupActivity.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
@@ -404,6 +405,14 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
 }
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
+  if (SetupActivity::pending()) {
+    if (auto setup = makeUniqueNoThrow<SetupActivity>(renderer, mappedInput)) {
+      if (cleanInitialRefresh) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+      replaceActivity(std::move(setup));
+      return;
+    }
+    LOG_ERR("ACT", "OOM: setup activity");
+  }
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
     if (activityName == "FileBrowser") {

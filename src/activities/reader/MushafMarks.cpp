@@ -301,6 +301,8 @@ void writePlace(uint8_t* p, const MushafState::Place& place) {
 }
 }  // namespace
 
+bool MushafState::saved() { return Storage.exists(STATE_PATH); }
+
 bool MushafState::load() {
   HalFile file;
   if (!Storage.exists(STATE_PATH) || !Storage.openFileForRead("MST", STATE_PATH, file)) return false;

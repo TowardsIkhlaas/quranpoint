@@ -91,6 +91,7 @@ struct MushafState {
   uint16_t khatmahDayStart = 0;
 
   static const char* markerName(uint8_t marker);
+  static bool saved();
   bool load();
   bool save() const;
   void rollDay();

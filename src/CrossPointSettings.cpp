@@ -122,6 +122,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
   doc["powerSettingsShown"] = powerSettingsShown;
+  doc["setupStep"] = setupStep;
   for (const auto& name : verseListNames) doc["verseListNames"].add(static_cast<const char*>(name));
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
@@ -305,6 +306,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     snprintf(verseListNames[i], VERSE_LIST_NAME_BYTES, "%s", doc["verseListNames"][i] | "");
   }
   powerSettingsShown = clamp(doc["powerSettingsShown"] | (uint8_t)0, (uint8_t)2, (uint8_t)0);
+  setupStep = doc["setupStep"] | static_cast<uint8_t>(doc["powerSettingsShown"].isNull() ? SETUP_UNKNOWN : SETUP_DONE);
+  if (setupStep >= SETUP_STEPS && setupStep != SETUP_DONE) setupStep = SETUP_UNKNOWN;
 
   // SD card font family name — not in SettingsList, load manually
   const char* sfn = doc["sdFontFamilyName"] | "";

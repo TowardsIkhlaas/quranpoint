@@ -15,6 +15,8 @@ A pocket mushaf for the Xteink X3 e-reader. It is a flavor of
 2. Copy it to the SD card.
 3. On the X3, open Settings, then the SD card firmware update, and pick the file.
 
+The first time it starts, QuranPoint asks for your language, layout and city.
+
 After that, Settings > System > Check for Updates installs new versions over Wi-Fi.
 
 The mushaf pages, translations and adhkar book are separate files on the SD card. They are not in this repository or its releases yet.

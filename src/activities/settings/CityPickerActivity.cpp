@@ -1,6 +1,7 @@
 #include "CityPickerActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -9,6 +10,7 @@
 
 #include "ClockSyncActivity.h"
 #include "MappedInputManager.h"
+#include "activities/setup/SetupActivity.h"
 #include "components/UITheme.h"
 #include "util/SalahCities.h"
 #include "util/SalahTimes.h"
@@ -89,7 +91,12 @@ void CityPickerActivity::activateIndex(const int index) {
   salah::Store store;
   store.load();
   salah::selectPlace(store, country, salah::regions()[region].firstPlace + index, rowItems_[index].label);
+  SetupActivity::cityChosen();
   app.clearTapFlash();
+  if (!halClock.isAvailable()) {
+    finish();
+    return;
+  }
   auto sync = makeUniqueNoThrow<ClockSyncActivity>(renderer, mappedInput);
   if (!sync) {
     LOG_ERR("CITY", "OOM: ClockSyncActivity");

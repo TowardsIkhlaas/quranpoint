@@ -35,6 +35,8 @@ long daysFromCivil(int y, const int m, const int d) {
 }
 }  // namespace
 
+bool Store::saved() { return Storage.exists(PATH); }
+
 bool Store::load() {
   HalFile file;
   if (!Storage.exists(PATH) || !Storage.openFileForRead("SLH", PATH, file)) return false;

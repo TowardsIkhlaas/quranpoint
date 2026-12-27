@@ -38,6 +38,7 @@
 #include "VerseListsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/reader/MushafMarks.h"
+#include "activities/setup/SetupActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -144,7 +145,7 @@ void SettingsActivity::rebuildSettings() {
     SettingInfo s;
     s.nameId = StrId::STR_LAYOUT;
     s.type = SettingType::ENUM;
-    s.enumStringValues = {"Portrait", "Landscape", "Landscape inverted"};
+    s.enumValues = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE, StrId::STR_LANDSCAPE_INVERTED};
     s.valueGetter = []() -> uint8_t {
       if (SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW) return 1;
       return SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CW ? 2 : 0;
@@ -306,6 +307,7 @@ void SettingsActivity::rebuildSettings() {
     addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
     addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
   }
+  addAction(SettingsSection::General, StrId::STR_SETUP_AGAIN, SettingAction::Setup);
   addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
   rebuildRowItems();
 }
@@ -594,6 +596,10 @@ void SettingsActivity::toggleSelectedSetting() {
         break;
       case SettingAction::SdFirmwareUpdate:
         startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), resultHandler);
+        break;
+      case SettingAction::Setup:
+        SetupActivity::restart();
+        activityManager.goHome();
         break;
       case SettingAction::GetBooks:
         activityManager.goToGetBooks();
