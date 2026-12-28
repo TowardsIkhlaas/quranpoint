@@ -11,6 +11,9 @@ What's new in each version of QuranPoint, a line a note.
 - First-time setup: language, layout, city and the mushaf. To run it again, use Settings > System > Set up again
 - Choosing a city sets the clock over Wi-Fi
 - The adhkar book has the same footer as other books, and home shows it as the last book you read
+- Some books made for both layouts show each page as two larger halves in landscape
+- Books made for both layouts always have a footer
+- In portrait, books in Arabic, Urdu, Farsi, Hebrew and other right-to-left languages turn pages right to left, like the mushaf
 
 ## 0.1.1
 

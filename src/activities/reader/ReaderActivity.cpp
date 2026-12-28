@@ -242,10 +242,12 @@ void ReaderActivity::loop() {
   if (handleFormatInput()) return;
   if (handleBackNavigation()) return;
 
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput);
-  auto [prevTriggered, nextTriggered, fromTilt] = ReaderUtils::detectPageTurn(mappedInput, frontButtonsReversed());
-  prevTriggered = prevTriggered || touch.prev;
-  nextTriggered = nextTriggered || touch.next;
+  const bool rtl = rightToLeft();
+  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, rtl);
+  const auto turn = ReaderUtils::detectPageTurn(renderer, mappedInput, rtl);
+  const bool fromTilt = turn.fromTilt;
+  const bool prevTriggered = turn.prev || touch.prev;
+  const bool nextTriggered = turn.next || touch.next;
   if (!prevTriggered && !nextTriggered) return;
   if (handleEndOfBookPageTurn(prevTriggered, nextTriggered)) return;
 

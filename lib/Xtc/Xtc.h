@@ -56,6 +56,7 @@ class Xtc {
   // Metadata
   std::string getTitle() const;
   std::string getAuthor() const;
+  std::string getLanguage() const;
   bool hasChapters() const;
   const std::vector<xtc::ChapterInfo>& getChapters();
 
@@ -70,6 +71,7 @@ class Xtc {
   // Page access
   uint32_t getPageCount() const;
   bool hasLandscapePages() const;
+  uint8_t landscapeParts() const;
   uint16_t getPageWidth() const;
   uint16_t getPageHeight() const;
   uint8_t getBitDepth() const;  // 1 = XTC (1-bit), 2 = XTCH (2-bit)

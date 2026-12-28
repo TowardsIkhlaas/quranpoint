@@ -103,6 +103,8 @@ std::string Xtc::getTitle() const {
   return filepath.substr(lastSlash, lastDot - lastSlash);
 }
 
+std::string Xtc::getLanguage() const { return loaded && parser ? parser->getLanguage() : ""; }
+
 std::string Xtc::getAuthor() const {
   if (!loaded || !parser) {
     return "";
@@ -495,6 +497,8 @@ uint32_t Xtc::getPageCount() const {
 }
 
 bool Xtc::hasLandscapePages() const { return loaded && parser && parser->hasLandscapePages(); }
+
+uint8_t Xtc::landscapeParts() const { return loaded && parser ? parser->landscapeParts() : 0; }
 
 uint16_t Xtc::getPageWidth() const {
   if (!loaded || !parser) {

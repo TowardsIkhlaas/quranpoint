@@ -37,10 +37,13 @@ class XtcParser {
   void close();
 
   // Header information access
-  uint16_t getPageCount() const { return hasLandscapePages() ? m_header.pageCount / 2 : m_header.pageCount; }
-  bool hasLandscapePages() const {
-    return m_header.layoutTag == LANDSCAPE_PAIRS && m_header.pageTableOffset >= sizeof(XtcHeader) &&
-           m_header.pageCount % 2 == 0 && m_bitDepth == 1;
+  uint16_t getPageCount() const { return m_header.pageCount / (1 + landscapeParts()); }
+  bool hasLandscapePages() const { return landscapeParts() > 0; }
+  uint8_t landscapeParts() const {
+    if (m_header.pageTableOffset < sizeof(XtcHeader) || m_bitDepth != 1) return 0;
+    if (m_header.layoutTag == LANDSCAPE_PAIRS && m_header.pageCount % 2 == 0) return 1;
+    if (m_header.layoutTag == LANDSCAPE_HALVES && m_header.pageCount % 3 == 0) return 2;
+    return 0;
   }
   uint16_t getWidth() const { return m_defaultWidth; }
   uint16_t getHeight() const { return m_defaultHeight; }
@@ -75,6 +78,7 @@ class XtcParser {
   // Get title/author from metadata
   const std::string& getTitle() const { return m_title; }
   const std::string& getAuthor() const { return m_author; }
+  const std::string& getLanguage() const { return m_language; }
 
   bool hasChapters() const { return m_hasChapters; }
   const std::vector<ChapterInfo>& getChapters();
@@ -90,6 +94,7 @@ class XtcParser {
   std::vector<ChapterInfo> m_chapters;
   std::string m_title;
   std::string m_author;
+  std::string m_language;
   uint16_t m_defaultWidth;
   uint16_t m_defaultHeight;
   uint8_t m_bitDepth;  // 1 = XTC/XTG (1-bit), 2 = XTCH/XTH (2-bit)
@@ -102,6 +107,7 @@ class XtcParser {
   XtcError readFirstPageInfo();
   XtcError readTitle();
   XtcError readAuthor();
+  void readLanguage();
   XtcError readChapters();
   bool readPageTableEntry(uint32_t pageIndex, PageInfo& info);
 

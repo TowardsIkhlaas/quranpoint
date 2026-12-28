@@ -91,6 +91,7 @@ XtcError XtcParser::open(const char* filepath) {
       m_file.close();
       return m_lastError;
     }
+    readLanguage();
     // Trim excess capacity from metadata strings
     m_title.shrink_to_fit();
     m_author.shrink_to_fit();
@@ -129,6 +130,7 @@ void XtcParser::close() {
   m_chapters.clear();
   m_title.clear();
   m_author.clear();
+  m_language.clear();
   m_hasChapters = false;
   memset(&m_header, 0, sizeof(m_header));
 }
@@ -211,6 +213,15 @@ XtcError XtcParser::readAuthor() {
 
   LOG_DBG("XTC", "Author: %s", m_author.c_str());
   return XtcError::OK;
+}
+
+void XtcParser::readLanguage() {
+  constexpr auto languageOffset = 0x118;
+  if (!m_file.seek(languageOffset)) return;
+
+  char languageBuf[16] = {0};
+  m_file.read(languageBuf, sizeof(languageBuf) - 1);
+  m_language = languageBuf;
 }
 
 XtcError XtcParser::readFirstPageInfo() {

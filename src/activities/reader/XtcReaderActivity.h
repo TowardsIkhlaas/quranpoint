@@ -16,6 +16,8 @@ class XtcReaderActivity final : public ReaderActivity {
   std::shared_ptr<Xtc> xtc;
   uint32_t currentPage = 0;
   uint32_t savedPage = UINT32_MAX;
+  bool lowerHalf = false;
+  bool savedLowerHalf = false;
   adhkar::Session adhkarSession;
   std::atomic<bool> adhkarFinished{false};
 
@@ -91,6 +93,8 @@ class XtcReaderActivity final : public ReaderActivity {
   };
 
   bool landscapePages() const;
+  bool landscapeHalves() const;
+  bool rightToLeft() const override;
   void applyPageOrientation();
   void renderPage();
   bool handleUiInput();

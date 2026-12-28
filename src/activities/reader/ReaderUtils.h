@@ -7,10 +7,9 @@
 #include <HalTiltSensor.h>
 #include <Logging.h>
 
-#include <cctype>
-#include <string_view>
 #include <utility>
 
+#include "BookDirection.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
@@ -30,14 +29,6 @@ inline bool gestureAllowsSwipe(const uint8_t gesture) {
 inline bool gestureAllowsTap(const uint8_t gesture) {
   return gesture == CrossPointSettings::TAP_AND_SWIPE || gesture == CrossPointSettings::TAP_ONLY ||
          gesture == CrossPointSettings::INVERTED_TAP;
-}
-
-inline bool isRtlBookLanguage(std::string_view tag) {
-  if (tag.size() < 2 || (tag.size() > 2 && tag[2] != '-' && tag[2] != '_')) return false;
-  const auto first = std::tolower(static_cast<unsigned char>(tag[0]));
-  const auto second = std::tolower(static_cast<unsigned char>(tag[1]));
-  return (first == 'h' && second == 'e') || (first == 'i' && second == 'w') || (first == 'a' && second == 'r') ||
-         (first == 'f' && second == 'a');
 }
 
 inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
@@ -74,26 +65,39 @@ struct PageTurnResult {
   bool prev;
   bool next;
   bool fromTilt;
+  bool mirrored;
 };
 
-inline PageTurnResult detectPageTurn(const MappedInputManager& input, const bool reverseFrontButtons = false) {
+inline PageTurnResult detectPageTurn(const GfxRenderer& renderer, const MappedInputManager& input,
+                                     const bool rtlBook = false) {
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
   auto frontButtons = getFrontPageTurnButtons(input);
-  if (reverseFrontButtons) std::swap(frontButtons.previous, frontButtons.next);
+  auto sidePrevious = MappedInputManager::Button::PageBack;
+  auto sideNext = MappedInputManager::Button::PageForward;
+  const auto orientation = renderer.getOrientation();
+  const bool mirrorFront =
+      rtlBook && (orientation == GfxRenderer::Portrait || orientation == GfxRenderer::PortraitInverted);
+  const bool mirrorSide = mirrorFront && (SETTINGS.sideButtonLayout == CrossPointSettings::PREV_NEXT ||
+                                          SETTINGS.sideButtonLayout == CrossPointSettings::NEXT_PREV);
+  if (mirrorFront) std::swap(frontButtons.previous, frontButtons.next);
+  if (mirrorSide) std::swap(sidePrevious, sideNext);
   const auto pageButtonTriggered = [&](const MappedInputManager::Button button) {
     if (usePress) return input.wasPressed(button);
     return input.wasLongPressed(button, SKIP_HOLD_MS) || input.wasReleased(button);
   };
-  const bool prev = tiltPrev || (pageButtonTriggered(MappedInputManager::Button::PageBack) ||
-                                 pageButtonTriggered(frontButtons.previous));
+  const bool sidePrev = pageButtonTriggered(sidePrevious);
+  const bool sideForward = pageButtonTriggered(sideNext);
+  const bool frontPrev = pageButtonTriggered(frontButtons.previous);
+  const bool frontForward = pageButtonTriggered(frontButtons.next);
+  const bool prev = tiltPrev || sidePrev || frontPrev;
   const bool powerTurn =
       SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PAGE_TURN && input.wasPowerSingleClick();
-  const bool next = input.homeButtonAction() == HomeButtonAction::NextPage || tiltNext ||
-                    pageButtonTriggered(MappedInputManager::Button::PageForward) || powerTurn ||
-                    pageButtonTriggered(frontButtons.next);
-  return {prev, next, tiltPrev || tiltNext};
+  const bool next =
+      input.homeButtonAction() == HomeButtonAction::NextPage || tiltNext || sideForward || powerTurn || frontForward;
+  const bool mirrored = (mirrorSide && (sidePrev || sideForward)) || (mirrorFront && (frontPrev || frontForward));
+  return {prev, next, tiltPrev || tiltNext, mirrored};
 }
 
 struct TouchPageTurn {

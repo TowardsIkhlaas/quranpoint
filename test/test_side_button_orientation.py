@@ -181,9 +181,18 @@ int main() {
                 case CrossPointSettings::PREV_PREV: prev = up || down; break;
                 default: break;
               }
-              const auto turn = detectPageTurn(input);
-              assert(turn.prev == (prev || physical == (swapNav ? HalGPIO::BTN_RIGHT : HalGPIO::BTN_LEFT)));
-              assert(turn.next == (next || physical == (swapNav ? HalGPIO::BTN_LEFT : HalGPIO::BTN_RIGHT)));
+              for (bool rtl : {false, true}) {
+                const bool mirrored = rtl && (orientation == 0 || orientation == 2);
+                const bool mirroredSide = mirrored && layout <= CrossPointSettings::NEXT_PREV;
+                const auto turn = detectPageTurn(renderer, input, rtl);
+                assert(turn.prev == ((mirroredSide ? next : prev) ||
+                                     physical == (swapNav != mirrored ? HalGPIO::BTN_RIGHT : HalGPIO::BTN_LEFT)));
+                const bool sidePress = (up || down) && (prev || next);
+                const bool frontPress = physical == HalGPIO::BTN_LEFT || physical == HalGPIO::BTN_RIGHT;
+                assert(turn.mirrored == ((mirroredSide && sidePress) || (mirrored && frontPress)));
+                assert(turn.next == ((mirroredSide ? prev : next) ||
+                                     physical == (swapNav != mirrored ? HalGPIO::BTN_LEFT : HalGPIO::BTN_RIGHT)));
+              }
               for (auto query : {&HalGPIO::wasPressed, &HalGPIO::wasReleased, &HalGPIO::isPressed}) {
                 assert(input.mapButton(Button::PageBack, query) == prev);
                 assert(input.mapButton(Button::PageForward, query) == next);

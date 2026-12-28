@@ -4,6 +4,7 @@
 
 #include <cstring>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using namespace xtc;
@@ -75,6 +76,45 @@ TEST(XtcParserCompression, DeflatedPageLoads) {
   Storage.setFile(kPath, bytes);
   XtcParser cut;
   if (cut.open(kPath) == XtcError::OK) EXPECT_EQ(cut.loadPage(0, buffer, sizeof(buffer)), 0u);
+}
+
+TEST(XtcParserMetadata, LanguageIsRead) {
+  auto bytes = buildBook(XTC_MAGIC, XTG_MAGIC);
+  bytes.resize(sizeof(XtcHeader) + 1024);
+  auto* header = reinterpret_cast<XtcHeader*>(bytes.data());
+  header->hasMetadata = 1;
+  std::memcpy(bytes.data() + 0x118, "ar\0", 3);
+  Storage.setFile(kPath, bytes);
+  XtcParser parser;
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+  EXPECT_EQ(parser.getLanguage(), "ar");
+
+  header->hasMetadata = 0;
+  Storage.setFile(kPath, bytes);
+  XtcParser plain;
+  ASSERT_EQ(plain.open(kPath), XtcError::OK);
+  EXPECT_EQ(plain.getLanguage(), "");
+}
+
+TEST(XtcParserLandscape, PartsPerPageFollowTheTag) {
+  const auto parts = [](const uint32_t tag, const uint16_t stored, const uint32_t pageMagic = XTG_MAGIC) {
+    auto bytes = buildBook(XTC_MAGIC, pageMagic);
+    auto* header = reinterpret_cast<XtcHeader*>(bytes.data());
+    header->layoutTag = tag;
+    header->pageCount = stored;
+    bytes.resize(bytes.size() + stored * sizeof(PageTableEntry));
+    Storage.setFile(kPath, bytes);
+    XtcParser parser;
+    EXPECT_EQ(parser.open(kPath), XtcError::OK);
+    EXPECT_EQ(parser.hasLandscapePages(), parser.landscapeParts() > 0);
+    return std::make_pair(static_cast<int>(parser.landscapeParts()), static_cast<int>(parser.getPageCount()));
+  };
+  EXPECT_EQ(parts(0, 6), std::make_pair(0, 6));
+  EXPECT_EQ(parts(LANDSCAPE_PAIRS, 6), std::make_pair(1, 3));
+  EXPECT_EQ(parts(LANDSCAPE_PAIRS, 7), std::make_pair(0, 7));
+  EXPECT_EQ(parts(LANDSCAPE_HALVES, 6), std::make_pair(2, 2));
+  EXPECT_EQ(parts(LANDSCAPE_HALVES, 7), std::make_pair(0, 7));
+  EXPECT_EQ(parts(LANDSCAPE_HALVES, 6, XTH_MAGIC), std::make_pair(0, 6));
 }
 
 // Matching files keep working, and mismatched ones (xtctool writes "XTC\0" around

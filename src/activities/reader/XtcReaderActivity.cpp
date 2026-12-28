@@ -69,6 +69,7 @@ void XtcReaderActivity::openChapterSelection() {
                            [this](const ActivityResult& result) {
                              if (!result.isCancelled) {
                                currentPage = std::get<PageResult>(result.data).page;
+                               lowerHalf = false;
                                requestUpdate();
                              }
                            });
@@ -102,6 +103,10 @@ bool XtcReaderActivity::landscapePages() const {
           SETTINGS.orientation == CrossPointSettings::LANDSCAPE_CCW);
 }
 
+bool XtcReaderActivity::landscapeHalves() const { return landscapePages() && xtc->landscapeParts() == 2; }
+
+bool XtcReaderActivity::rightToLeft() const { return xtc && ReaderUtils::isRtlBookLanguage(xtc->getLanguage()); }
+
 void XtcReaderActivity::applyPageOrientation() {
   if (landscapePages()) {
     ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
@@ -118,7 +123,7 @@ void XtcReaderActivity::renderBook() {
   applyPageOrientation();
   processUiEvents();
   renderPage();
-  if (savedPage != currentPage || savedVerse != verseKey()) saveProgress();
+  if (savedPage != currentPage || savedLowerHalf != lowerHalf || savedVerse != verseKey()) saveProgress();
   updateState();
   noteAdhkarPage();
 }
@@ -146,14 +151,16 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
     title = chapterIt->name.empty() ? tr(STR_UNNAMED) : chapterIt->name;
   }
 
+  if (xtc->landscapeParts() == 2) return StatusBarInfo{bookPage, bookPageCount, std::move(title)};
+
   return StatusBarInfo{static_cast<int>(currentPage - chapterIt->startPage) + 1,
                        static_cast<int>(chapterIt->endPage - chapterIt->startPage) + 1, std::move(title)};
 }
 
 void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
-  const bool adhkarBook = bookPath == adhkar::BOOK_PATH;
-  const uint8_t mode = adhkarBook ? static_cast<uint8_t>(CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM)
-                                  : SETTINGS.statusBarSpec().xtcMode;
+  const bool ownFooter = xtc->hasLandscapePages();
+  const uint8_t mode = ownFooter ? static_cast<uint8_t>(CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM)
+                                 : SETTINGS.statusBarSpec().xtcMode;
   const bool drawBottom = mode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
                           position == StatusBarOverlayPosition::Bottom;
   const bool drawTop =
@@ -190,8 +197,8 @@ void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const Stat
   }
 
   const auto pageInfo = getStatusBarInfo();
-  const int pageCount = adhkarBook ? pageInfo.pageCount : static_cast<int>(xtc->getPageCount());
-  const int displayPage = adhkarBook ? pageInfo.currentPage : static_cast<int>(currentPage) + 1;
+  const int pageCount = ownFooter ? pageInfo.pageCount : static_cast<int>(xtc->getPageCount());
+  const int displayPage = ownFooter ? pageInfo.currentPage : static_cast<int>(currentPage) + 1;
   const float progress = pageCount > 0 ? (static_cast<float>(displayPage) * 100.0f) / pageCount : 0.0f;
   GUI.drawStatusBar(renderer, progress, pageInfo.currentPage, pageInfo.pageCount, pageInfo.title, paddingBottom);
 }
@@ -215,7 +222,10 @@ void XtcReaderActivity::renderPage() {
   const bool landscape = landscapePages();
   const uint16_t pageWidth = landscape ? xtc->getPageHeight() : xtc->getPageWidth();
   const uint16_t pageHeight = landscape ? xtc->getPageWidth() : xtc->getPageHeight();
-  const uint32_t storedPage = landscape ? currentPage + xtc->getPageCount() : currentPage;
+  uint32_t storedPage = currentPage;
+  if (landscape) {
+    storedPage = xtc->getPageCount() + currentPage * xtc->landscapeParts() + (landscapeHalves() && lowerHalf ? 1 : 0);
+  }
   const uint8_t bitDepth = xtc->getBitDepth();
 
   size_t pageBufferSize;
@@ -348,7 +358,7 @@ void XtcReaderActivity::renderPage() {
 
   free(pageBuffer);
 
-  const bool top = bookPath != adhkar::BOOK_PATH &&
+  const bool top = !xtc->hasLandscapePages() &&
                    SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP;
   renderStatusBarOverlay(renderer, top ? StatusBarOverlayPosition::Top : StatusBarOverlayPosition::Bottom);
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
@@ -361,12 +371,22 @@ bool XtcReaderActivity::pageTurn(bool isForward) {
   if (!xtc) return false;
   if (isForward) {
     if (onAdhkarEnd()) finishAdhkar();
+    if (landscapeHalves() && !lowerHalf && currentPage < xtc->getPageCount()) {
+      lowerHalf = true;
+      return true;
+    }
     if (currentPage < xtc->getPageCount()) {
+      lowerHalf = false;
       currentPage++;
       return true;
     }
   } else {
+    if (landscapeHalves() && lowerHalf) {
+      lowerHalf = false;
+      return true;
+    }
     if (currentPage > 0) {
+      lowerHalf = landscapeHalves();
       currentPage--;
       return true;
     }
@@ -381,6 +401,7 @@ bool XtcReaderActivity::skipPages(int amount) {
   if (newPage > static_cast<int>(xtc->getPageCount())) newPage = static_cast<int>(xtc->getPageCount());
   if (newPage != static_cast<int>(currentPage)) {
     currentPage = static_cast<uint32_t>(newPage);
+    lowerHalf = false;
     return true;
   }
   return false;
@@ -391,6 +412,7 @@ bool XtcReaderActivity::isAtEndOfBook() const { return xtc && currentPage >= xtc
 void XtcReaderActivity::onReturnFromEndOfBook() {
   if (xtc && xtc->getPageCount() > 0) {
     currentPage = xtc->getPageCount() - 1;
+    lowerHalf = landscapeHalves();
   } else {
     currentPage = 0;
   }
@@ -434,9 +456,11 @@ void XtcReaderActivity::finishAdhkar() {
 void XtcReaderActivity::saveProgress() {
   if (!xtc || (bookPath == MushafState::BOOK_PATH && !words.available())) return;
   savedPage = currentPage;
+  savedLowerHalf = lowerHalf;
   savedVerse = verseKey();
   XtcProgress progress;
   progress.page = currentPage;
+  progress.lowerHalf = lowerHalf;
   progress.verseView = savedVerse;
   progress.edition = edition;
   if (words.available()) {
@@ -457,6 +481,7 @@ void XtcReaderActivity::loadProgress() {
     XtcProgress progress;
     if (progress.read(f)) {
       currentPage = progress.page;
+      lowerHalf = progress.lowerHalf;
       if (currentPage >= xtc->getPageCount() && xtc->getPageCount() > 0) {
         currentPage = xtc->getPageCount() - 1;
       }

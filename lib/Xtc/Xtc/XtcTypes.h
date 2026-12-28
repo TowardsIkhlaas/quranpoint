@@ -28,6 +28,8 @@ constexpr uint32_t XTG_MAGIC = 0x00475458;  // "XTG\0" for 1-bit page data
 constexpr uint32_t XTH_MAGIC = 0x00485458;  // "XTH\0" for 2-bit page data
 // "LAND" = 0x4C, 0x41, 0x4E, 0x44
 constexpr uint32_t LANDSCAPE_PAIRS = 0x444E414C;
+// "LND2" = 0x4C, 0x4E, 0x44, 0x32
+constexpr uint32_t LANDSCAPE_HALVES = 0x32444E4C;
 
 // XTeink X4 display resolution
 constexpr uint16_t DISPLAY_WIDTH = 480;
@@ -52,7 +54,8 @@ struct XtcHeader {
   uint64_t dataOffset;       // 0x20: First page data offset
   uint64_t thumbOffset;      // 0x28: Thumbnail offset
   uint32_t chapterOffset;    // 0x30: Chapter data offset
-  uint32_t layoutTag;        // 0x34: LANDSCAPE_PAIRS if the second half repeats the pages in landscape
+  uint32_t
+      layoutTag;  // 0x34: LANDSCAPE_PAIRS or LANDSCAPE_HALVES if one or two landscape screens per page follow the pages
 };
 #pragma pack(pop)
 
