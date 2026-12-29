@@ -959,7 +959,7 @@ void SleepActivity::renderDefaultSleepScreen() const {
       }
     }
   }
-  {
+  if (gpio.deviceIsX3()) {
     constexpr int powerX = 479;
     const char* hold = tr(STR_HOLD);
     const int textWidth = renderer.getTextWidth(SMALL_FONT_ID, hold);
@@ -1222,6 +1222,10 @@ void SleepActivity::renderCoverSleepScreen() const {
     Xtc lastXtc(APP_STATE.openEpubPath, "/.crosspoint");
     if (!lastXtc.load()) {
       LOG_ERR("SLP", "Failed to load last XTC");
+      return (this->*renderNoCoverSleepScreen)();
+    }
+
+    if (APP_STATE.openEpubPath == MushafState::BOOK_PATH && !mushafset::fitsScreen(MushafState::BOOK_PATH)) {
       return (this->*renderNoCoverSleepScreen)();
     }
 

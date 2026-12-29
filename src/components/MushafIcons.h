@@ -2,12 +2,29 @@
 
 #include <GfxRenderer.h>
 
+#include <algorithm>
 #include <cstdint>
 
 namespace mushaficons {
-constexpr int BUTTON_CENTERS[4] = {105, 197, 331, 423};
+inline int buttonCenter(const GfxRenderer& renderer, const int index) {
+  constexpr int narrow[4] = {98, 186, 294, 382};
+  constexpr int wide[4] = {105, 197, 331, 423};
+  return std::min(renderer.getScreenWidth(), renderer.getScreenHeight()) >= 528 ? wide[index] : narrow[index];
+}
 inline uint8_t hintOrientation = 0;
-enum Icon : uint8_t { IconNone, IconHome, IconBack, IconMenu, IconCheck, IconUp, IconDown, IconLeft, IconRight, IconSwap, IconFolder };
+enum Icon : uint8_t {
+  IconNone,
+  IconHome,
+  IconBack,
+  IconMenu,
+  IconCheck,
+  IconUp,
+  IconDown,
+  IconLeft,
+  IconRight,
+  IconSwap,
+  IconFolder
+};
 
 inline void drawRihl(const GfxRenderer& renderer, const int cx, const int cy) {
   constexpr int bookHalf = 66;

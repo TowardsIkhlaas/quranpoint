@@ -3,6 +3,7 @@
 // clang-format off
 #include "HttpDownloader.h"
 #include <Arduino.h>
+#include <HalDisplay.h>
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
@@ -17,8 +18,7 @@
 #include "util/MushafSet.h"
 
 namespace {
-constexpr char LIST_URL[] = "https://towardsikhlaas.com/quranpoint/library.json";
-constexpr char LIST_NAME[] = "library.json";
+constexpr char LIST_DIR[] = "https://towardsikhlaas.com/quranpoint/";
 constexpr char STAGING[] = "/.crosspoint/library";
 constexpr char INSTALL_LIST[] = "/.crosspoint/library/install.txt";
 constexpr char INSTALL_LIST_TMP[] = "/.crosspoint/library/install.tmp";
@@ -44,6 +44,13 @@ class Sha {
  private:
   mbedtls_sha256_context context;
 };
+
+std::string listName() {
+  const int width = display.getDisplayWidth();
+  const int height = display.getDisplayHeight();
+  if (width == 792 && height == 528) return "library.json";
+  return "library-" + std::to_string(width) + "x" + std::to_string(height) + ".json";
+}
 
 std::string stagingDir(const BookLibrary::Book& book) {
   return std::string(STAGING) + "/" + book.id + "-" + std::to_string(book.edition);
@@ -146,11 +153,13 @@ BookLibrary::Result BookLibrary::fetchList(const std::function<bool()>& keepGoin
         },
         [&] { return cancelled = cancelled || !keepGoing(); }, NETWORK_TIMEOUT_MS);
   };
+  const std::string name = listName();
+  const std::string url = LIST_DIR + name;
   uint8_t signature[update_signature::MAX_SIGNATURE_BYTES];
   size_t signatureLength = 0;
   size_t length = 0;
-  if (!fetch(std::string(LIST_URL) + ".sig", reinterpret_cast<char*>(signature), sizeof(signature), signatureLength) ||
-      !fetch(LIST_URL, json.get(), MAX_LIST_BYTES, length)) {
+  if (!fetch(url + ".sig", reinterpret_cast<char*>(signature), sizeof(signature), signatureLength) ||
+      !fetch(url, json.get(), MAX_LIST_BYTES, length)) {
     return cancelled ? Result::Cancelled : networkError();
   }
 
@@ -158,7 +167,7 @@ BookLibrary::Result BookLibrary::fetchList(const std::function<bool()>& keepGoin
   Sha sha;
   sha.add(reinterpret_cast<const uint8_t*>(json.get()), length);
   sha.finish(digest);
-  if (!update_signature::verify(LIST_NAME, digest, signature, signatureLength)) {
+  if (!update_signature::verify(name.c_str(), digest, signature, signatureLength)) {
     LOG_ERR("LIBR", "Book list signature doesn't match");
     return Result::Untrusted;
   }

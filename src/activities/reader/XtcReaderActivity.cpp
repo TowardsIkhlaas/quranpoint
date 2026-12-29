@@ -32,7 +32,7 @@ bool XtcReaderActivity::loadBook() {
   applyPageOrientation();
   xtc->setupCacheDir();
   edition = mushafset::editionOf(bookPath.c_str());
-  if (mushafset::matches(bookPath, ".wbw") && words.open(bookPath)) {
+  if (mushafset::fitsScreen(bookPath.c_str()) && mushafset::matches(bookPath, ".wbw") && words.open(bookPath)) {
     marks.load();
     if (mushafset::matches(bookPath, ".trn")) translation.open(bookPath);
     if (mushafset::matches(bookPath, ".vrs")) verses.open(bookPath);
@@ -212,10 +212,12 @@ void XtcReaderActivity::renderPage() {
   if (bookPath == MushafState::BOOK_PATH) {
     renderer.clearScreen();
     const Rect area{40, renderer.getScreenHeight() / 2 - 60, renderer.getScreenWidth() - 80, 120};
-    UITheme::drawCenteredWrappedText(
-        renderer, area, UI_12_FONT_ID,
-        mushafset::check() == mushafset::Status::Incomplete ? tr(STR_MUSHAF_INCOMPLETE) : tr(STR_MUSHAF_MIXED), 4, true,
-        EpdFontFamily::BOLD);
+    const auto status = mushafset::check();
+    UITheme::drawCenteredWrappedText(renderer, area, UI_12_FONT_ID,
+                                     status == mushafset::Status::Incomplete    ? tr(STR_MUSHAF_INCOMPLETE)
+                                     : status == mushafset::Status::OtherScreen ? tr(STR_MUSHAF_OTHER_SCREEN)
+                                                                                : tr(STR_MUSHAF_MIXED),
+                                     4, true, EpdFontFamily::BOLD);
     renderer.displayBuffer();
     return;
   }

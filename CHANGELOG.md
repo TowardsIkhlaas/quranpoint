@@ -14,6 +14,8 @@ What's new in each version of QuranPoint, a line a note.
 - Some books made for both layouts show each page as two larger halves in landscape
 - Books made for both layouts always have a footer
 - In portrait, books in Arabic, Urdu, Farsi, Hebrew and other right-to-left languages turn pages right to left, like the mushaf
+- Fits the Xteink X4's screen and buttons. Not tried on a real X4 yet
+- Home tells you when the mushaf files were made for another screen
 
 ## 0.1.1
 

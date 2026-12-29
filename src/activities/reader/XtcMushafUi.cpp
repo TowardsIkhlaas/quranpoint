@@ -1,4 +1,5 @@
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <Memory.h>
 
@@ -810,7 +811,7 @@ void XtcReaderActivity::handleUiEvent(const UiEvent event) {
   const bool popup = popupMode();
   const bool listMode = popup || fullListMode();
   const bool leftForward = landscape ? !leftHand() : !listMode;
-  const bool sideLeftForward = landscape ? !leftHand() : !listMode;
+  const bool sideLeftForward = gpio.hasEdgeSideButtons() ? leftForward : landscape && !leftHand() && !listMode;
   int front = 0;
   int side = 0;
   if (event == EvLeft) front = leftForward ? 1 : -1;
@@ -1285,7 +1286,7 @@ void XtcReaderActivity::drawHints(const int x, const int width) {
   const int screenHeight = renderer.getScreenHeight();
   renderer.fillRect(x, 0, width, screenHeight, false);
   for (int i = 0; i < 4; i++) {
-    const int center = leftHand() ? BUTTON_CENTERS[i] : screenHeight - BUTTON_CENTERS[i];
+    const int center = leftHand() ? buttonCenter(renderer, i) : screenHeight - buttonCenter(renderer, i);
     drawIcon(renderer, icons[i], x + width / 2, center);
   }
 }
@@ -1359,7 +1360,7 @@ void XtcReaderActivity::drawPortraitBar(const XtcWordLayer::Word* word) {
 
   uint8_t icons[4];
   hintIcons(icons);
-  for (int i = 0; i < 4; i++) drawIcon(renderer, icons[i], BUTTON_CENTERS[i], centerY);
+  for (int i = 0; i < 4; i++) drawIcon(renderer, icons[i], buttonCenter(renderer, i), centerY);
   if (fullListMode()) return;
 
   char text[24];
@@ -1374,7 +1375,7 @@ void XtcReaderActivity::drawPortraitBar(const XtcWordLayer::Word* word) {
   } else if (markerText(marker, sizeof(marker), false) == 0) {
     markerText(marker, sizeof(marker), true);
   }
-  const std::string fitted = renderer.truncatedText(SMALL_FONT_ID, marker, 84);
+  const std::string fitted = renderer.truncatedText(SMALL_FONT_ID, marker, buttonCenter(renderer, 0) - 21);
   renderer.drawText(SMALL_FONT_ID, 8, top + (height - renderer.getLineHeight(SMALL_FONT_ID)) / 2, fitted.c_str());
 
   drawBattery(renderer, screenWidth - 6, centerY, powerManager.getBatteryPercentage());
@@ -1819,7 +1820,7 @@ void XtcReaderActivity::renderVerse() {
     drawVersePopup();
     uint8_t icons[4];
     hintIcons(icons);
-    for (int i = 0; i < 4; i++) drawIcon(renderer, icons[i], BUTTON_CENTERS[i], centerY);
+    for (int i = 0; i < 4; i++) drawIcon(renderer, icons[i], buttonCenter(renderer, i), centerY);
     renderer.drawText(UI_10_FONT_ID, (screenWidth - refWidth) / 2, textY - 1, ref, true, EpdFontFamily::BOLD);
     if (verseParts > 1) {
       char part[16];

@@ -79,8 +79,9 @@ inline PageTurnResult detectPageTurn(const GfxRenderer& renderer, const MappedIn
   const auto orientation = renderer.getOrientation();
   const bool mirrorFront =
       rtlBook && (orientation == GfxRenderer::Portrait || orientation == GfxRenderer::PortraitInverted);
-  const bool mirrorSide = mirrorFront && (SETTINGS.sideButtonLayout == CrossPointSettings::PREV_NEXT ||
-                                          SETTINGS.sideButtonLayout == CrossPointSettings::NEXT_PREV);
+  const bool mirrorSide = mirrorFront && gpio.hasEdgeSideButtons() &&
+                          (SETTINGS.sideButtonLayout == CrossPointSettings::PREV_NEXT ||
+                           SETTINGS.sideButtonLayout == CrossPointSettings::NEXT_PREV);
   if (mirrorFront) std::swap(frontButtons.previous, frontButtons.next);
   if (mirrorSide) std::swap(sidePrevious, sideNext);
   const auto pageButtonTriggered = [&](const MappedInputManager::Button button) {

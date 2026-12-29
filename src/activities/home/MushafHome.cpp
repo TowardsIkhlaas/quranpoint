@@ -1,5 +1,6 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -26,7 +27,6 @@ using namespace mushaficons;
 
 namespace {
 using Button = MappedInputManager::Button;
-constexpr int BAR_TOP = 700;
 constexpr int8_t BOOK_ROW = 4;
 constexpr int8_t SALAH_ROW = 5;
 constexpr int8_t ADHKAR_ROW = 6;
@@ -95,7 +95,7 @@ void rememberRow(const int8_t kind) { homeCursor = CURSOR_MAGIC | static_cast<ui
 }  // namespace
 
 void HomeActivity::loopMushafHome() {
-  const int leftStep = (landscapeSetting() && !leftHandSetting()) ? 1 : -1;
+  const int leftStep = (gpio.hasEdgeSideButtons() && landscapeSetting() && !leftHandSetting()) ? 1 : -1;
   const bool sideBack = mappedInput.wasReleased(Button::PageBack);
   const bool sideForward = mappedInput.wasReleased(Button::PageForward);
   if (homeRow < 0) {
@@ -167,9 +167,10 @@ void HomeActivity::renderMushafHome() {
   renderer.clearScreen();
 
   constexpr int strip = 96;
+  const int barTop = height - 92;
   const int left = landscape && leftHand ? strip : 0;
   const int right = landscape ? left + width - strip : width;
-  const int bottom = landscape ? height - 8 : BAR_TOP - 12;
+  const int bottom = landscape ? height - 8 : barTop - 12;
 
   const RecentBook* lastBook = homeBook();
   MushafState state;
@@ -188,7 +189,17 @@ void HomeActivity::renderMushafHome() {
   const int8_t activeKind = kinds[homeRow];
 
   if (rowCount > 1) {
-    if (landscape) {
+    if (!gpio.hasEdgeSideButtons()) {
+      constexpr int upY = 384;
+      constexpr int downY = 467;
+      if (landscape) {
+        drawIcon(renderer, IconUp, leftHand ? width - upY : upY, leftHand ? height - 14 : 14);
+        drawIcon(renderer, IconDown, leftHand ? width - downY : downY, leftHand ? height - 14 : 14);
+      } else {
+        drawIcon(renderer, IconUp, width - 14, upY);
+        drawIcon(renderer, IconDown, width - 14, downY);
+      }
+    } else if (landscape) {
       const int sideX = leftHand ? width - 194 : 194;
       drawIcon(renderer, IconUp, sideX, 14);
       drawIcon(renderer, IconDown, sideX, height - 14);
@@ -254,8 +265,8 @@ void HomeActivity::renderMushafHome() {
   const int middle = (areaLeft + areaRight) / 2;
 
   const homeart::Image& cartouche = homeart::image(homeart::CARTOUCHE);
-  const int frameW = landscape ? 600 : 440;
-  const int frameH = landscape ? 460 : 620;
+  const int frameW = (landscape ? width - 192 : width - 80) / 20 * 20;
+  const int frameH = (landscape ? height - 60 : height - 172) / 20 * 20;
   const int frameX = middle - frameW / 2;
   constexpr int frameY = 36;
   constexpr int edge = homeart::BAND_SIZE;
@@ -272,7 +283,7 @@ void HomeActivity::renderMushafHome() {
       homeart::image(started && shown.chapter >= 1 && shown.chapter <= 114 ? shown.chapter : 1);
 
   constexpr int panelH = 92;
-  constexpr int bandH = 80;
+  const int bandH = innerH < 400 ? 64 : 80;
   const int heroHeight = smallHeight + 4;
   const int khatmahHeight = khatmah ? 40 : 0;
   const int salahHeight = salahRow ? panelH : 0;
@@ -316,9 +327,10 @@ void HomeActivity::renderMushafHome() {
   y += bandH + 8;
   const char* status = line;
   if (mushafStatus != mushafset::Status::Ready) {
-    status = mushafStatus == mushafset::Status::Missing      ? tr(STR_MUSHAF_NOT_FOUND)
-             : mushafStatus == mushafset::Status::Incomplete ? tr(STR_MUSHAF_INCOMPLETE)
-                                                             : tr(STR_MUSHAF_MIXED);
+    status = mushafStatus == mushafset::Status::Missing       ? tr(STR_MUSHAF_NOT_FOUND)
+             : mushafStatus == mushafset::Status::Incomplete  ? tr(STR_MUSHAF_INCOMPLETE)
+             : mushafStatus == mushafset::Status::OtherScreen ? tr(STR_MUSHAF_OTHER_SCREEN)
+                                                              : tr(STR_MUSHAF_MIXED);
   } else if (!started) {
     snprintf(line, sizeof(line), "Mushaf al-Madinah");
   } else if (shown.juz != 0) {
@@ -412,8 +424,9 @@ void HomeActivity::renderMushafHome() {
   int buttonX[4];
   int buttonY[4];
   for (int i = 0; i < 4; i++) {
-    buttonX[i] = landscape ? (leftHand ? strip / 2 : right + strip / 2) : BUTTON_CENTERS[i];
-    buttonY[i] = landscape ? (leftHand ? BUTTON_CENTERS[i] : height - BUTTON_CENTERS[i]) - 12 : BAR_TOP + 22;
+    const int center = buttonCenter(renderer, i);
+    buttonX[i] = landscape ? (leftHand ? strip / 2 : right + strip / 2) : center;
+    buttonY[i] = landscape ? (leftHand ? center : height - center) - 12 : barTop + 22;
   }
 
   const char* firstLabel = activeKind != SALAH_ROW ? "Open" : prayers.hasCity() ? "Sync" : "Set up";
@@ -457,7 +470,7 @@ void HomeActivity::renderMushafHome() {
     points = 4;
     headX = leftHand ? 1 : -1;
   } else {
-    const int targetY = BAR_TOP - 10;
+    const int targetY = barTop - 10;
     xs[0] = startLeft;
     ys[0] = rowY;
     xs[1] = 28;

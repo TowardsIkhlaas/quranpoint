@@ -1,6 +1,8 @@
 #include "MushafSet.h"
 
+#include <HalDisplay.h>
 #include <HalStorage.h>
+#include <Xtc.h>
 #include <strings.h>
 
 #include <cstring>
@@ -24,11 +26,24 @@ uint32_t editionOf(const char* path) {
          (static_cast<uint32_t>(raw[7]) << 24);
 }
 
+bool fitsScreen(const char* path) {
+  HalFile file;
+  xtc::XtcHeader header;
+  xtc::PageTableEntry page;
+  if (!Storage.openFileForRead("SET", path, file) ||
+      file.read(&header, sizeof(header)) != static_cast<int>(sizeof(header)) || !file.seek64(header.pageTableOffset) ||
+      file.read(&page, sizeof(page)) != static_cast<int>(sizeof(page))) {
+    return false;
+  }
+  return page.width == display.getDisplayHeight() && page.height == display.getDisplayWidth();
+}
+
 Status check() {
   if (!Storage.exists(FILES[0])) return Status::Missing;
   for (const char* path : FILES) {
     if (!Storage.exists(path)) return Status::Incomplete;
   }
+  if (!fitsScreen(FILES[0])) return Status::OtherScreen;
   const uint32_t edition = editionOf(FILES[0]);
   for (const char* path : FILES) {
     if (editionOf(path) != edition) return Status::Mixed;
@@ -41,7 +56,7 @@ bool matches(const std::string& bookPath, const char* extension) {
   return Storage.exists(path.c_str()) && editionOf(path.c_str()) == editionOf(bookPath.c_str());
 }
 
-bool readable() { return Storage.exists(FILES[0]) && matches(FILES[0], ".wbw"); }
+bool readable() { return Storage.exists(FILES[0]) && fitsScreen(FILES[0]) && matches(FILES[0], ".wbw"); }
 
 bool isLibraryFile(const char* path) {
   for (const char* file : FILES) {

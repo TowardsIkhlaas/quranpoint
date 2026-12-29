@@ -114,9 +114,10 @@ void SetupActivity::showStep() {
       rowItems[0].label = tr(STR_GET_MUSHAF);
       rowItems[1].label = tr(STR_FILE_TRANSFER);
       rowItems[2].label = tr(STR_SKIP);
-      hintText = status == mushafset::Status::Incomplete ? tr(STR_SETUP_MUSHAF_INCOMPLETE)
-                 : status == mushafset::Status::Mixed    ? tr(STR_SETUP_MUSHAF_MIXED)
-                                                         : tr(STR_SETUP_MUSHAF_HINT);
+      hintText = status == mushafset::Status::Incomplete    ? tr(STR_SETUP_MUSHAF_INCOMPLETE)
+                 : status == mushafset::Status::Mixed       ? tr(STR_SETUP_MUSHAF_MIXED)
+                 : status == mushafset::Status::OtherScreen ? tr(STR_MUSHAF_OTHER_SCREEN)
+                                                            : tr(STR_SETUP_MUSHAF_HINT);
       break;
     }
   }

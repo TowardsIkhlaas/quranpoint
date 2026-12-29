@@ -27,12 +27,15 @@ struct HalGPIO {
   enum { BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_POWER };
   int pressed = -1;
   bool touch = false;
+  bool edges = true;
+  bool hasEdgeSideButtons() const { return edges; }
   bool hasTouch() const { return touch; }
   bool wasPressed(uint8_t b) const { return pressed == b; }
   bool wasReleased(uint8_t b) const { return pressed == b; }
   bool isPressed(uint8_t b) const { return pressed == b; }
   bool isPowerButtonPhysicallyPressed() const { return isPressed(BTN_POWER); }
 };
+inline HalGPIO gpio;
 """
 harness = r"""
 #include <cassert>
@@ -128,7 +131,6 @@ void checkPreview(GfxRenderer& renderer) {
   }
 }
 int main() {
-  HalGPIO gpio;
   GfxRenderer renderer;
   checkPreview(renderer);
   MappedInputManager input(gpio, renderer);
@@ -181,9 +183,10 @@ int main() {
                 case CrossPointSettings::PREV_PREV: prev = up || down; break;
                 default: break;
               }
-              for (bool rtl : {false, true}) {
+              for (bool edges : {false, true}) for (bool rtl : {false, true}) {
                 const bool mirrored = rtl && (orientation == 0 || orientation == 2);
-                const bool mirroredSide = mirrored && layout <= CrossPointSettings::NEXT_PREV;
+                gpio.edges = edges;
+                const bool mirroredSide = edges && mirrored && layout <= CrossPointSettings::NEXT_PREV;
                 const auto turn = detectPageTurn(renderer, input, rtl);
                 assert(turn.prev == ((mirroredSide ? next : prev) ||
                                      physical == (swapNav != mirrored ? HalGPIO::BTN_RIGHT : HalGPIO::BTN_LEFT)));
